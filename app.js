@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const state = {
-  mode: 'dip', data: null, dipData: null, drgData: null, diagnoses: [], operations: [],
-  suggestions: { dx: [], op: [] }, switching: false,
+  region: 'national', mode: 'dip', data: null, dipData: null, drgData: null, shDrgData: null, fjDrgData: null,
+  diagnoses: [], operations: [], suggestions: { dx: [], op: [] }, switching: false,
 };
 const norm = value => String(value ?? '').trim().toUpperCase().replace(/\s+/g, '');
 
@@ -19,7 +19,8 @@ function exactName(code, kind) {
 }
 
 async function searchDrg(kind, query) {
-  const url = `./api/search?mode=drg&kind=${kind}&q=${encodeURIComponent(query)}`;
+  const apiMode = (state.mode === 'sh_drg' || state.mode === 'fj_drg') ? state.mode : 'drg';
+  const url = `./api/search?mode=${apiMode}&kind=${kind}&q=${encodeURIComponent(query)}`;
   const response = await fetch(url);
   if (!response.ok) throw new Error('编码字典查询失败');
   return (await response.json()).suggestions;
@@ -37,7 +38,7 @@ function renderSelected(kind) {
     const top = node('div', 'item-top');
     top.append(node('span', 'item-code', item.code));
     if (index === 0) top.append(node('span', 'item-tag', kind === 'dx' ? '主诊断' : '主操作'));
-    if (index > 0 && item.ccType && state.mode === 'drg') {
+    if (index > 0 && item.ccType && (state.mode === 'drg' || state.mode === 'sh_drg' || state.mode === 'fj_drg')) {
       top.append(node('span', 'item-tag severity', item.ccType));
     }
     body.append(top);
@@ -73,7 +74,7 @@ async function addCode(kind, rawCode, suppliedName = '', ccType = '') {
   $('form-error').hidden = true;
   renderSelected(kind);
   input.focus();
-  if (state.mode === 'drg' && !suppliedName) {
+  if ((state.mode === 'drg' || state.mode === 'sh_drg' || state.mode === 'fj_drg') && !suppliedName) {
     try {
       const found = (await searchDrg(kind, code)).find(result => result.code === code);
       if (found && list.includes(item)) {
@@ -101,7 +102,7 @@ function setupSearch(kind) {
     clear(popup);
     if (query.length < 2) { popup.hidden = true; return; }
     let found = [];
-    if (state.mode === 'drg') {
+    if (state.mode === 'drg' || state.mode === 'sh_drg' || state.mode === 'fj_drg') {
       try { found = await searchDrg(kind, input.value.trim()); }
       catch (_) { popup.hidden = true; return; }
     } else {
@@ -148,24 +149,28 @@ function ruleLine(box, label, value) {
 }
 
 function renderDrgResult(result) {
+  const isSh = result.scheme === 'sh_drg';
+  const isFj = result.scheme === 'fj_drg';
+  const isLocal = isSh || isFj;
+  const editionLabel = isSh ? '上海 DRG 2.0' : isFj ? '福建 DRG 2.0' : 'CHS-DRG 3.0';
   const root = $('result-content');
   clear(root);
   $('trace-card').hidden = false;
   renderTrace(result.trace);
   const hero = node('div', 'result-hero');
   hero.append(node('div', `result-status ${result.hit ? '' : 'warn'}`,
-    result.hit ? '分组成功 · CHS-DRG 3.0' : '未能完成 DRG 分组'));
+    result.hit ? `分组成功 · ${editionLabel}` : `未能完成 ${editionLabel} 分组`));
   if (!result.hit) {
-    hero.append(node('h3', '', '未入组'), node('p', '', result.message));
+    hero.append(node('h3', '', isFj ? '0000 未入组' : '未入组'), node('p', '', result.message));
     root.append(hero);
     return;
   }
   const hit = result.hit;
   hero.append(node('h3', '', hit.code), node('p', '', hit.name));
   const chips = node('div', 'result-chips');
-  chips.append(node('span', 'result-chip', hit.weight ? `参考权重 ${hit.weight}` : '参考权重：暂无参考数据'));
+  chips.append(node('span', 'result-chip', hit.weight ? `参考权重 ${hit.weight}` : (isSh ? '参考权重：开源版不含权重' : isFj ? '参考权重：PDF 不含权重' : '参考权重：暂无参考数据')));
   chips.append(node('span', 'result-chip fee-chip',
-    hit.fee ? `参考费用 ${Number(hit.fee).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 元` : '参考费用：暂无参考数据'));
+    hit.fee ? `参考费用 ${Number(hit.fee).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 元` : (isLocal ? '参考费用：暂无本地费用表' : '参考费用：暂无参考数据')));
   if (hit.label) chips.append(node('span', 'result-chip neutral', hit.label));
   hero.append(chips);
   root.append(hero);
@@ -177,16 +182,20 @@ function renderDrgResult(result) {
   root.append(grid);
   const rules = node('div', 'rule-box');
   rules.append(node('strong', '', '最终病组的判断条件'));
-  ruleLine(rules, 'ADRG', result.path.adrg?.rule || '先期分组');
-  ruleLine(rules, 'DRG', result.path.drg?.rule || '本 ADRG 的默认末档');
+  if (!isLocal) ruleLine(rules, 'ADRG', result.path.adrg?.rule || '先期分组');
+  ruleLine(rules, 'DRG', result.path.drg?.rule || (isSh ? '上海细分组规则' : isFj ? '福建细分组规则' : '本 ADRG 的默认末档'));
   root.append(rules);
   const note = node('p', 'reference-note',
-    '金额来自 CHS-DRG 3.0 参考表，是参考费用，不代表实际医保结算款。');
+    isSh
+      ? '说明：上海 DRG 2.0 规则来源于开源社区整理（底层复用 chs-2.0），不含权重与费用数据，仅供流程演示与研究参考。'
+      : isFj
+        ? '说明：福建 DRG 2.0 病组目录源自《福建省按病组（DRG）付费分组方案2.0版》PDF（底层复用 chs-2.0 公共骨架）；部分专科尾组（CB4/CB5/CB7/RL1/RL2/RN2）采用参考编码映射，实际结算以福建省医保局正式配置为准。'
+        : '金额来自 CHS-DRG 3.0 参考表，是参考费用，不代表实际医保结算款。');
   root.append(note);
 }
 
 function renderResult(result) {
-  if (result.scheme === 'drg') { renderDrgResult(result); return; }
+  if (result.scheme === 'drg' || result.scheme === 'sh_drg' || result.scheme === 'fj_drg') { renderDrgResult(result); return; }
   const root = $('result-content');
   clear(root);
   $('trace-card').hidden = false;
@@ -251,7 +260,7 @@ function renderTrace(trace) {
 }
 
 function currentCase() {
-  return {
+  const payload = {
     mode: state.mode,
     diagnoses: state.diagnoses.map(item => item.code),
     operations: state.operations.map(item => item.code),
@@ -262,6 +271,18 @@ function currentCase() {
     admissionWeight: $('weight').value,
     lengthOfStay: $('days').value,
   };
+  if (state.mode === 'sh_drg') {
+    payload.dischargeStatus = $('discharge-status').value;
+    payload.newTechnique = $('new-technique').checked;
+  }
+  if (state.mode === 'fj_drg') {
+    payload.eyeSide = $('fj-eye-side').value;
+    payload.tomoSite = $('fj-tomo-site').value;
+    payload.cyberKnife = $('fj-cyberknife').checked;
+    payload.rad3d = $('fj-rad3d').checked;
+    payload.combinedTherapy = $('fj-combined').checked;
+  }
+  return payload;
 }
 
 async function runGrouping() {
@@ -298,45 +319,120 @@ function renderEmpty() {
   const empty = node('div', 'empty-state');
   empty.append(node('div', 'empty-icon', '◎'));
   empty.append(node('h3', '', '等待录入病例'));
-  empty.append(node('p', '', state.mode === 'drg'
-    ? '填写主要诊断后点击“执行 DRG 分组”，这里会显示 MDC → ADRG → DRG 的结果、参考权重和费用。'
-    : '填写主要诊断后点击“执行 DIP 分组”，这里会显示命中的核心病种和依据。'));
+  empty.append(node('p', '', state.mode === 'sh_drg'
+    ? '填写主要诊断后点击“执行上海 DRG 分组”，这里会显示上海 DRG 2.0 细分组结果与判定路径。'
+    : state.mode === 'fj_drg'
+      ? '填写主要诊断后点击“执行福建 DRG 分组”，这里会显示福建 DRG 2.0 细分组结果与结算类型。'
+      : state.mode === 'drg'
+        ? '填写主要诊断后点击“执行 DRG 分组”，这里会显示 MDC → ADRG → DRG 的结果、参考权重和费用。'
+        : '填写主要诊断后点击“执行 DIP 分组”，这里会显示命中的核心病种和依据。'));
   root.append(empty);
   $('trace-card').hidden = true;
 }
 
+function resetFormFields() {
+  state.diagnoses = [];
+  state.operations = [];
+  $('form-error').hidden = true;
+  $('sex').value = '女';
+  $('age').value = '30';
+  $('age-days').value = '';
+  $('age-days-wrap').hidden = true;
+  $('weight').value = '';
+  $('days').value = '12';
+  $('discharge-status').value = '';
+  $('new-technique').checked = false;
+  $('fj-eye-side').value = '单眼';
+  $('fj-tomo-site').value = '非头颈部';
+  $('fj-cyberknife').checked = false;
+  $('fj-rad3d').checked = false;
+  $('fj-combined').checked = false;
+  $('diagnosis-input').value = '';
+  $('operation-input').value = '';
+}
+
 function applyMode(mode) {
+  const isSh = mode === 'sh_drg';
+  const isFj = mode === 'fj_drg';
+  const isLocal = isSh || isFj;
+  const drg = mode === 'drg';
+  state.region = isSh ? 'shanghai' : isFj ? 'fujian' : 'national';
   state.mode = mode;
-  state.data = mode === 'dip' ? state.dipData : state.drgData;
+  state.data = isSh ? state.shDrgData : isFj ? state.fjDrgData : (drg ? state.drgData : state.dipData);
+
+  $('region-select').value = state.region;
+  $('national-mode-switch').hidden = isLocal;
   for (const value of ['dip', 'drg']) {
     const button = $(`mode-${value}`);
     button.classList.toggle('active', value === mode);
     button.setAttribute('aria-pressed', String(value === mode));
   }
-  const drg = mode === 'drg';
-  $('brand-rule').textContent = `当前规则：全国版 ${drg ? 'CHS-DRG' : 'CHS-DIP'} 3.0`;
-  $('topbar-mode').textContent = drg ? 'CHS-DRG 3.0' : 'CHS-DIP 3.0';
-  $('intro-eyebrow').textContent = drg ? 'CHS-DRG · 3.0' : 'CHS-DIP · 3.0';
-  $('intro-copy').textContent = drg
-    ? '按 MDC、ADRG、DRG 逐级匹配，查看病组、参考权重与费用。'
-    : '录入主要诊断及诊疗信息，查看命中的核心病种规则与逐步判断依据。';
-  $('input-mode-chip').textContent = drg ? '全国版 CHS-DRG 3.0' : '全国版 CHS-DIP 3.0';
-  $('result-mode-chip').textContent = $('input-mode-chip').textContent;
-  $('run-label').textContent = drg ? '执行 DRG 分组' : '执行 DIP 分组';
-  $('diagnosis-input').placeholder = drg
-    ? '输入 ICD 医保编码或诊断名称，如 J18.000'
-    : '输入 ICD-10 编码或诊断名称，如 J18.900';
-  $('operation-input').placeholder = drg
-    ? '输入手术操作编码或名称，如 96.7201'
-    : '输入操作编码或名称，如 33.2402';
-  $('basic-hint').textContent = drg
-    ? '年龄、性别、天龄和入院体重可能参与 DRG 规则判断'
-    : '用于呈现完整病例；特殊规则会读取天龄与入院体重';
-  $('dip-explorer').hidden = drg;
-  $('drg-explorer').hidden = !drg;
-  $('rule-stats').textContent = drg
-    ? `${state.drgData?.mdcCount || 0} 条 MDC 规则 · ${state.drgData?.adrgCount || 0} 条 ADRG 规则 · ${state.drgData?.drgCount || 0} 条 DRG 规则`
-    : `${state.dipData?.coreCount.toLocaleString('zh-CN') || 0} 条核心规则 · ${state.dipData?.grassrootsCount || 0} 条基层病种`;
+  $('shanghai-fields').hidden = !isSh;
+  $('fujian-fields').hidden = !isFj;
+
+  const flowHref = isSh ? './flow.html?region=sh' : isFj ? './flow.html?region=fj' : './flow.html';
+  $('intro-flow-link').href = flowHref;
+  $('explorer-flow-link').href = flowHref;
+
+  if (isSh) {
+    $('brand-rule').textContent = '当前规则：上海版 DRG 2.0';
+    $('topbar-mode').textContent = '上海 DRG 2.0';
+    $('intro-eyebrow').textContent = 'SHANGHAI-DRG · 2.0';
+    $('intro-copy').textContent = '底层复用 chs-2.0（MDC/ADRG/CC），按上海 1,534 条细分组规则（含死亡转归、新技术、年龄）匹配。';
+    $('input-mode-chip').textContent = '上海版 DRG 2.0';
+    $('result-mode-chip').textContent = '上海版 DRG 2.0';
+    $('run-label').textContent = '执行上海 DRG 分组';
+    $('diagnosis-input').placeholder = '输入诊断编码，如 J18.900、C81.000、I63.000';
+    $('operation-input').placeholder = '输入操作编码，如 00.6200x005';
+    $('basic-hint').textContent = '上海 DRG 2.0 会读取性别、年龄、日龄、出生体重、死亡转归与新技术';
+    $('dip-explorer').hidden = true;
+    $('drg-explorer').hidden = true;
+    $('sh-drg-explorer').hidden = false;
+    $('fj-drg-explorer').hidden = true;
+    $('rule-stats').textContent = `${state.shDrgData?.mdcCount || 0} 条 MDC 规则 · ${state.shDrgData?.adrgCount || 0} 条 ADRG 规则 · ${(state.shDrgData?.drgCount || 0).toLocaleString('zh-CN')} 条 DRG 规则`;
+  } else if (isFj) {
+    $('brand-rule').textContent = '当前规则：福建版 DRG 2.0';
+    $('topbar-mode').textContent = '福建 DRG 2.0';
+    $('intro-eyebrow').textContent = 'FUJIAN-DRG · 2.0';
+    $('intro-copy').textContent = '底层复用 chs-2.0（MDC/ADRG/CC），对照《福建 DRG 2.0》839 行病组目录（含 ≤14/17 岁、眼科、放疗、靶向/免疫）。';
+    $('input-mode-chip').textContent = '福建版 DRG 2.0';
+    $('result-mode-chip').textContent = '福建版 DRG 2.0';
+    $('run-label').textContent = '执行福建 DRG 分组';
+    $('diagnosis-input').placeholder = '输入诊断编码，如 J18.900、Z51.001、Z51.801';
+    $('operation-input').placeholder = '输入操作编码，如 92.2400x007、14.6x02';
+    $('basic-hint').textContent = '福建 DRG 2.0 重点区分 ≤14/17 岁、眼科单双眼及放疗/靶向/免疫细分';
+    $('dip-explorer').hidden = true;
+    $('drg-explorer').hidden = true;
+    $('sh-drg-explorer').hidden = true;
+    $('fj-drg-explorer').hidden = false;
+    $('rule-stats').textContent = `${state.fjDrgData?.mdcCount || 0} 条 MDC 规则 · ${state.fjDrgData?.adrgCount || 0} 条 ADRG 规则 · ${state.fjDrgData?.drgCount || 0} 行病组目录`;
+  } else {
+    $('brand-rule').textContent = `当前规则：全国版 ${drg ? 'CHS-DRG' : 'CHS-DIP'} 3.0`;
+    $('topbar-mode').textContent = drg ? 'CHS-DRG 3.0' : 'CHS-DIP 3.0';
+    $('intro-eyebrow').textContent = drg ? 'CHS-DRG · 3.0' : 'CHS-DIP · 3.0';
+    $('intro-copy').textContent = drg
+      ? '按 MDC、ADRG、DRG 逐级匹配，查看病组、参考权重与费用。'
+      : '录入主要诊断及诊疗信息，查看命中的核心病种规则与逐步判断依据。';
+    $('input-mode-chip').textContent = drg ? '全国版 CHS-DRG 3.0' : '全国版 CHS-DIP 3.0';
+    $('result-mode-chip').textContent = $('input-mode-chip').textContent;
+    $('run-label').textContent = drg ? '执行 DRG 分组' : '执行 DIP 分组';
+    $('diagnosis-input').placeholder = drg
+      ? '输入 ICD 医保编码或诊断名称，如 J18.000'
+      : '输入 ICD-10 编码或诊断名称，如 J18.900';
+    $('operation-input').placeholder = drg
+      ? '输入手术操作编码或名称，如 96.7201'
+      : '输入操作编码或名称，如 33.2402';
+    $('basic-hint').textContent = drg
+      ? '年龄、性别、天龄和入院体重可能参与 DRG 规则判断'
+      : '用于呈现完整病例；特殊规则会读取天龄与入院体重';
+    $('dip-explorer').hidden = drg;
+    $('drg-explorer').hidden = !drg;
+    $('sh-drg-explorer').hidden = true;
+    $('fj-drg-explorer').hidden = true;
+    $('rule-stats').textContent = drg
+      ? `${state.drgData?.mdcCount || 0} 条 MDC 规则 · ${state.drgData?.adrgCount || 0} 条 ADRG 规则 · ${state.drgData?.drgCount || 0} 条 DRG 规则`
+      : `${state.dipData?.coreCount.toLocaleString('zh-CN') || 0} 条核心规则 · ${state.dipData?.grassrootsCount || 0} 条基层病种`;
+  }
   $('form-error').hidden = true;
   for (const id of ['diagnosis-suggestions', 'operation-suggestions']) $(id).hidden = true;
   renderSelected('dx'); renderSelected('op'); renderEmpty();
@@ -344,9 +440,12 @@ function applyMode(mode) {
 
 async function switchMode(mode) {
   if (mode === state.mode || state.switching) return;
-  if (!(mode === 'drg' ? state.drgData : state.dipData)) {
+  const targetData = mode === 'sh_drg' ? state.shDrgData : mode === 'fj_drg' ? state.fjDrgData : (mode === 'drg' ? state.drgData : state.dipData);
+  if (!targetData) {
     showError('该分组方案的规则数据尚未加载完成。'); return;
   }
+  const nextRegion = mode === 'sh_drg' ? 'shanghai' : mode === 'fj_drg' ? 'fujian' : 'national';
+  const regionChanged = nextRegion !== state.region;
   const page = $('page-book');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   state.switching = true;
@@ -354,6 +453,7 @@ async function switchMode(mode) {
     page.classList.add('mode-fade-out');
     await new Promise(resolve => setTimeout(resolve, 120));
   }
+  if (regionChanged) resetFormFields();
   applyMode(mode);
   if (!reduced) {
     page.classList.remove('mode-fade-out');
@@ -372,6 +472,49 @@ async function fillExample(kind) {
   $('weight').value = '';
   $('days').value = '12';
   $('age-days-wrap').hidden = true;
+  $('discharge-status').value = '';
+  $('new-technique').checked = false;
+  $('fj-eye-side').value = '单眼';
+  $('fj-tomo-site').value = '非头颈部';
+  $('fj-cyberknife').checked = false;
+  $('fj-rad3d').checked = false;
+  $('fj-combined').checked = false;
+  if (kind === 'fj-peds') {
+    $('sex').value = '男';
+    $('age').value = '8';
+    state.diagnoses.push({ code: 'J18.900', name: '肺炎' }, { code: 'N17.900', name: '急性肾衰竭', ccType: 'MCC' });
+  }
+  if (kind === 'fj-tomo') {
+    $('sex').value = '男';
+    $('age').value = '50';
+    $('fj-tomo-site').value = '头颈部';
+    state.diagnoses.push({ code: 'Z51.001', name: '恶性肿瘤放射治疗' });
+    state.operations.push({ code: '92.2400X007', name: '螺旋断层放射治疗[TOMO]' });
+  }
+  if (kind === 'fj-targeted') {
+    $('sex').value = '女';
+    $('age').value = '58';
+    state.diagnoses.push({ code: 'Z51.801', name: '恶性肿瘤靶向治疗' }, { code: 'N17.900', name: '急性肾衰竭', ccType: 'MCC' });
+    state.operations.push({ code: '99.2800X006', name: '分子靶向治疗' }, { code: '99.2800X005', name: '静脉注射抗肿瘤免疫制剂治疗' });
+  }
+  if (kind === 'sh-age65') {
+    $('sex').value = '男';
+    $('age').value = '70';
+    state.diagnoses.push({ code: 'J18.900', name: '肺炎' });
+  }
+  if (kind === 'sh-death') {
+    $('sex').value = '男';
+    $('age').value = '45';
+    $('discharge-status').value = '死亡';
+    state.diagnoses.push({ code: 'C81.000', name: '结节性淋巴细胞为主型霍奇金淋巴瘤' });
+  }
+  if (kind === 'sh-newtech') {
+    $('sex').value = '女';
+    $('age').value = '55';
+    $('new-technique').checked = true;
+    state.diagnoses.push({ code: 'I63.000', name: '脑梗死' });
+    state.operations.push({ code: '00.6200X005', name: '经皮大脑中动脉球囊扩张成形术' });
+  }
   if (kind === 'conservative') state.diagnoses.push({ code: 'J18.900', name: '肺炎' });
   if (kind === 'procedure') {
     state.diagnoses.push({ code: 'J18.900', name: '肺炎' });
@@ -404,15 +547,15 @@ function initActions() {
   $('add-diagnosis').onclick = () => addCode('dx');
   $('add-operation').onclick = () => addCode('op');
   $('run-button').onclick = runGrouping;
+  $('region-select').addEventListener('change', event => {
+    const val = event.target.value;
+    switchMode(val === 'shanghai' ? 'sh_drg' : val === 'fujian' ? 'fj_drg' : 'dip');
+  });
   $('mode-dip').onclick = () => switchMode('dip');
   $('mode-drg').onclick = () => switchMode('drg');
   $('clear-button').onclick = () => {
-    state.diagnoses = []; state.operations = [];
+    resetFormFields();
     renderSelected('dx'); renderSelected('op');
-    $('form-error').hidden = true;
-    $('age').value = '30'; $('age-days').value = ''; $('age-days-wrap').hidden = true;
-    $('weight').value = ''; $('days').value = '12';
-    $('diagnosis-input').value = ''; $('operation-input').value = '';
     renderEmpty();
   };
   $('age').addEventListener('input', () => { $('age-days-wrap').hidden = $('age').value !== '0'; });
@@ -438,6 +581,20 @@ async function init() {
     state.drgData = await response.json();
   } catch (error) {
     showError(`DRG 规则加载失败：${error.message}`);
+  }
+  try {
+    const response = await fetch('./api/catalog?mode=sh_drg');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    state.shDrgData = await response.json();
+  } catch (error) {
+    showError(`上海 DRG 规则加载失败：${error.message}`);
+  }
+  try {
+    const response = await fetch('./api/catalog?mode=fj_drg');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    state.fjDrgData = await response.json();
+  } catch (error) {
+    showError(`福建 DRG 规则加载失败：${error.message}`);
   }
 }
 

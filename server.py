@@ -10,6 +10,12 @@ from drg_grouping import catalog as drg_catalog
 from drg_grouping import group_case as drg_group_case
 from drg_grouping import search_catalog
 from grouping import ROOT, catalog, group_case, load_rules
+from sh_drg_grouping import catalog as sh_drg_catalog
+from sh_drg_grouping import group_case as sh_drg_group_case
+from sh_drg_grouping import search_catalog as sh_drg_search_catalog
+from fj_drg_grouping import catalog as fj_drg_catalog
+from fj_drg_grouping import group_case as fj_drg_group_case
+from fj_drg_grouping import search_catalog as fj_drg_search_catalog
 
 PUBLIC_FILES = {
     "/", "/index.html", "/flow.html", "/styles.css", "/flow.css",
@@ -22,6 +28,8 @@ class DemoHandler(SimpleHTTPRequestHandler):
     rules = load_rules()
     suggestions = catalog(rules)
     drg_summary = drg_catalog()
+    sh_drg_summary = sh_drg_catalog()
+    fj_drg_summary = fj_drg_catalog()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -39,17 +47,31 @@ class DemoHandler(SimpleHTTPRequestHandler):
         route = urlsplit(self.path)
         params = parse_qs(route.query)
         if route.path == "/api/catalog":
-            self._json(200, self.drg_summary if params.get("mode") == ["drg"] else self.suggestions)
+            req_mode = params.get("mode", ["dip"])[0]
+            if req_mode == "drg":
+                self._json(200, self.drg_summary)
+            elif req_mode == "sh_drg":
+                self._json(200, self.sh_drg_summary)
+            elif req_mode == "fj_drg":
+                self._json(200, self.fj_drg_summary)
+            else:
+                self._json(200, self.suggestions)
         elif route.path == "/api/search":
-            if params.get("mode") != ["drg"]:
-                self._json(400, {"error": "仅 DRG 模式使用此查询接口"})
+            req_mode = params.get("mode", [""])[0]
+            if req_mode not in ("drg", "sh_drg", "fj_drg"):
+                self._json(400, {"error": "仅 DRG / 上海 DRG / 福建 DRG 模式使用此查询接口"})
                 return
             kind = params.get("kind", [""])[0]
             if kind not in ("dx", "op"):
                 self._json(400, {"error": "kind 必须是 dx 或 op"})
                 return
             query = params.get("q", [""])[0][:100]
-            self._json(200, {"suggestions": search_catalog(kind, query)})
+            finder = (
+                sh_drg_search_catalog if req_mode == "sh_drg"
+                else fj_drg_search_catalog if req_mode == "fj_drg"
+                else search_catalog
+            )
+            self._json(200, {"suggestions": finder(kind, query)})
         elif route.path.startswith("/api/"):
             self._json(404, {"error": "接口不存在"})
         elif urlsplit(self.path).path in PUBLIC_FILES:
@@ -87,10 +109,14 @@ class DemoHandler(SimpleHTTPRequestHandler):
             mode = payload.get("mode", "dip")
             if mode == "drg":
                 self._json(200, drg_group_case(payload))
+            elif mode == "sh_drg":
+                self._json(200, sh_drg_group_case(payload))
+            elif mode == "fj_drg":
+                self._json(200, fj_drg_group_case(payload))
             elif mode == "dip":
                 self._json(200, group_case(self.rules, payload))
             else:
-                raise ValueError("mode 必须是 dip 或 drg")
+                raise ValueError("mode 必须是 dip、drg、sh_drg 或 fj_drg")
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             self._json(400, {"error": str(exc)})
 

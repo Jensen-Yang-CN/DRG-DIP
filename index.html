@@ -9,7 +9,7 @@
       name="description"
       content="基于国家 DIP 与 CHS-DRG 3.0 版分组方案的本地分组演示系统"
     />
-    <link rel="stylesheet" href="./styles.css?v=explorer-1" />
+    <link rel="stylesheet" href="./styles.css?v=explorer-3" />
     <link rel="stylesheet" href="./flow.css" />
   </head>
   <body>
@@ -42,13 +42,23 @@
             <p id="intro-copy">
               录入主要诊断及诊疗信息，查看命中的核心病种规则与逐步判断依据。
             </p>
-            <div class="mode-switch" role="group" aria-label="切换分组规则">
-              <button id="mode-dip" type="button" class="mode-button active" aria-pressed="true">DIP 分组</button>
-              <button id="mode-drg" type="button" class="mode-button" aria-pressed="false">DRG 分组</button>
+            <div class="switch-stack">
+              <label class="region-select-wrap" for="region-select">
+                <span class="region-select-label">地区版本</span>
+                <select id="region-select" class="region-select" aria-label="选择地区版本">
+                  <option value="national">全国版</option>
+                  <option value="shanghai">上海版</option>
+                  <option value="fujian">福建版</option>
+                </select>
+              </label>
+              <div class="mode-switch" id="national-mode-switch" role="group" aria-label="切换分组规则">
+                <button id="mode-dip" type="button" class="mode-button active" aria-pressed="true">DIP 分组</button>
+                <button id="mode-drg" type="button" class="mode-button" aria-pressed="false">DRG 分组</button>
+              </div>
             </div>
           </div>
           <div class="intro-side">
-            <a class="flow-link" href="./flow.html">查看完整分组流程 →</a>
+            <a class="flow-link" id="intro-flow-link" href="./flow.html">查看完整分组流程 →</a>
             <div class="intro-stats" id="rule-stats">正在载入规则数据…</div>
           </div>
         </section>
@@ -179,6 +189,49 @@
                   step="1"
                   placeholder="出院时天龄"
               /></label>
+              <div class="shanghai-fields" id="shanghai-fields" hidden>
+                <label class="control"
+                  ><span>离院方式（上海 DRG）</span
+                  ><select id="discharge-status">
+                    <option value="">常规出院</option>
+                    <option value="死亡">死亡转归</option>
+                  </select></label
+                >
+                <label class="check-control">
+                  <input id="new-technique" type="checkbox" />
+                  <span>使用新技术新项目（NEW_TECHNIQUE）</span>
+                </label>
+              </div>
+              <div class="fujian-fields" id="fujian-fields" hidden>
+                <div class="demographic-grid">
+                  <label class="control"
+                    ><span>眼科手术侧别（CB5/CB7）</span
+                    ><select id="fj-eye-side">
+                      <option value="单眼">单眼</option>
+                      <option value="双眼">双眼</option>
+                    </select></label
+                  >
+                  <label class="control"
+                    ><span>TOMO 部位（RL1）</span
+                    ><select id="fj-tomo-site">
+                      <option value="非头颈部">非头颈部</option>
+                      <option value="头颈部">头颈部</option>
+                    </select></label
+                  >
+                </div>
+                <label class="check-control">
+                  <input id="fj-cyberknife" type="checkbox" />
+                  <span>射波刀放疗（RL1C，参考映射）</span>
+                </label>
+                <label class="check-control">
+                  <input id="fj-rad3d" type="checkbox" />
+                  <span>三维近距离照射（RL2A / RL2B）</span>
+                </label>
+                <label class="check-control">
+                  <input id="fj-combined" type="checkbox" />
+                  <span>放疗联合其他治疗（RL1D / RL2A / RL2C）</span>
+                </label>
+              </div>
             </div>
 
             <div class="form-actions">
@@ -226,7 +279,7 @@
                   <span class="section-index">导览</span>
                   <h2 id="explorer-title">规则路径与示例病例</h2>
                 </div>
-                <a class="explorer-link" href="./flow.html">查看完整流程 <span aria-hidden="true">↗</span></a>
+                <a class="explorer-link" id="explorer-flow-link" href="./flow.html">查看完整流程 <span aria-hidden="true">↗</span></a>
               </div>
               <div class="explorer-grid" id="dip-explorer">
                 <div class="journey-column">
@@ -278,11 +331,61 @@
                   </div>
                 </div>
               </div>
+              <div class="explorer-grid" id="sh-drg-explorer" hidden>
+                <div class="journey-column">
+                  <h3>规则判断顺序</h3>
+                  <ol class="journey-list">
+                    <li><span class="journey-number">01</span><span><strong>先期分组</strong><small>依次核查 MDCA → MDCP → MDCY → MDCZ</small></span></li>
+                    <li><span class="journey-number">02</span><span><strong>MDC / ADRG</strong><small>复用 chs-2.0（26 大类 · 409 组）</small></span></li>
+                    <li><span class="journey-number">03</span><span><strong>CC / MCC / CCE</strong><small>按主诊断排除集合判定合并症</small></span></li>
+                    <li><span class="journey-number">04</span><span><strong>上海细分组</strong><small>顺序匹配 1,534 组（含死亡/新技术/65岁）</small></span></li>
+                  </ol>
+                </div>
+                <div class="case-column">
+                  <h3>点击案例，直接查看上海 DRG 2.0 结果</h3>
+                  <div class="case-list">
+                    <button type="button" class="case-button" data-example="sh-age65">
+                      <span class="case-mark">A</span><span class="case-copy"><strong>肺炎 · 65 岁以上</strong><small>J18.900 · 男 · 70 岁</small></span><span class="case-target">ES35_a <span aria-hidden="true">→</span></span>
+                    </button>
+                    <button type="button" class="case-button" data-example="sh-death">
+                      <span class="case-mark">B</span><span class="case-copy"><strong>淋巴瘤 · 死亡转归</strong><small>C81.000 · 男 · 45 岁 · 死亡</small></span><span class="case-target">RS17_a <span aria-hidden="true">→</span></span>
+                    </button>
+                    <button type="button" class="case-button" data-example="sh-newtech">
+                      <span class="case-mark">C</span><span class="case-copy"><strong>神经介入 · 新技术</strong><small>I63.000 + 00.6200x005 · 新技术</small></span><span class="case-target">BE2_00.6_n <span aria-hidden="true">→</span></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div class="explorer-grid" id="fj-drg-explorer" hidden>
+                <div class="journey-column">
+                  <h3>规则判断顺序</h3>
+                  <ol class="journey-list">
+                    <li><span class="journey-number">01</span><span><strong>先期分组</strong><small>依次核查 MDCA → MDCP → MDCY → MDCZ</small></span></li>
+                    <li><span class="journey-number">02</span><span><strong>MDC / ADRG</strong><small>复用 chs-2.0（26 大类 · 409 组）</small></span></li>
+                    <li><span class="journey-number">03</span><span><strong>CC / MCC / CCE</strong><small>按主诊断排除集合判定合并症</small></span></li>
+                    <li><span class="journey-number">04</span><span><strong>福建细分组</strong><small>839 行（含 ≤14/17 岁、眼科、放疗、靶向/免疫）</small></span></li>
+                  </ol>
+                </div>
+                <div class="case-column">
+                  <h3>点击案例，直接查看福建 DRG 2.0 结果</h3>
+                  <div class="case-list">
+                    <button type="button" class="case-button" data-example="fj-peds">
+                      <span class="case-mark">A</span><span class="case-copy"><strong>儿童肺炎 · ≤14 岁 + MCC</strong><small>J18.900 + N17.900 · 男 · 8 岁</small></span><span class="case-target">ES3A <span aria-hidden="true">→</span></span>
+                    </button>
+                    <button type="button" class="case-button" data-example="fj-tomo">
+                      <span class="case-mark">B</span><span class="case-copy"><strong>TOMO 放疗 · 头颈部</strong><small>Z51.001 + 92.2400x007 · 头颈部</small></span><span class="case-target">RL1A <span aria-hidden="true">→</span></span>
+                    </button>
+                    <button type="button" class="case-button" data-example="fj-targeted">
+                      <span class="case-mark">C</span><span class="case-copy"><strong>靶向 + 免疫 + MCC</strong><small>Z51.801 + N17.900 + 2 项操作</small></span><span class="case-target">RN21 <span aria-hidden="true">→</span></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </section>
           </section>
         </div>
       </main>
     </div>
-    <script type="module" src="./app.js?v=explorer-1"></script>
+    <script type="module" src="./app.js?v=explorer-3"></script>
   </body>
 </html>

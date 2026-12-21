@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
     <title>DIP / DRG 3.0 分组匹配流程</title>
-    <link rel="stylesheet" href="./styles.css?v=explorer-1" />
+    <link rel="stylesheet" href="./styles.css?v=explorer-3" />
     <link rel="stylesheet" href="./flow.css" />
   </head>
   <body>
@@ -31,11 +31,21 @@
 
       <main class="workspace flow-workspace">
         <div class="flow-mode-row">
-          <div class="mode-switch" role="group" aria-label="切换分组流程">
-            <button id="flow-mode-dip" class="mode-button active" type="button" aria-pressed="true">DIP 流程</button>
-            <button id="flow-mode-drg" class="mode-button" type="button" aria-pressed="false">DRG 流程</button>
+          <div class="flow-region-row">
+            <label class="region-select-wrap" for="flow-region-select">
+              <span class="region-select-label">地区版本</span>
+              <select id="flow-region-select" class="region-select" aria-label="选择地区流程">
+                <option value="national">全国版</option>
+                <option value="shanghai">上海版</option>
+                <option value="fujian">福建版</option>
+              </select>
+            </label>
+            <div class="mode-switch" id="flow-national-switch" role="group" aria-label="切换分组流程">
+              <button id="flow-mode-dip" class="mode-button active" type="button" aria-pressed="true">DIP 流程</button>
+              <button id="flow-mode-drg" class="mode-button" type="button" aria-pressed="false">DRG 流程</button>
+            </div>
           </div>
-          <span>当前页面内切换，病例页面保持原样</span>
+          <span>当前页面内切换，全国、上海与福建流程彼此独立</span>
         </div>
         <div id="flow-book">
         <div id="dip-flow" class="flow-page">
@@ -615,9 +625,191 @@
             </tbody></table></div>
           </section>
         </div>
+        <div id="sh-drg-flow" class="flow-page" hidden>
+          <div class="eyebrow">SHANGHAI-DRG · 2.0</div>
+          <h1>上海 DRG 2.0 分组匹配流程</h1>
+          <p class="flow-lead">
+            底层复用国家 <code>chs-2.0</code> 公共规则（26 个 MDC · 409 个 ADRG），在细分组阶段按上海本地 1,534 条规则依次匹配（含死亡转归、新技术新项目、65 岁以上 / 18 岁以下分档及 15 个补充编码清单）。
+          </p>
+          <section class="flow-card" id="sh-overview">
+            <span class="flow-index">01 · 总览</span>
+            <h2>点击“执行上海 DRG 分组”后，数据依次经过这些判断</h2>
+            <div class="flow-diagram-wrap">
+              <pre class="flow-diagram">
+点击「执行上海 DRG 分组」
+  ↓
+确定主诊断、其他诊断、主操作、其他操作及患者信息
+（性别、年龄、日龄、出生体重、死亡转归 dischargeStatus、新技术 newTechnique）
+  ↓
+【第 1 步】先期分组（复用 chs-2.0）
+  依次核查：MDCA → MDCP（&lt;366天及体重）→ MDCY（HIV）→ MDCZ（多发创伤 ≥2 部位）
+  ├─ 命中 → 直接得到 MDC 与 ADRG，跳至第 4 步
+  └─ 未命中
+       ↓
+【第 2 步】常规 MDC 匹配（26 个大类，按性别排除 MDCM / MDCN）
+       ↓
+【第 3 步】ADRG 匹配（409 个核心病组）
+  若无主操作，仅检查内科组（第 2 位字母 R~Z）；
+  若命中内科组但有主操作，执行 QY 分流（如 EQY 与主要诊断无关的手术）
+       ↓
+【第 4 步】按需计算 CC / MCC / CCE 排除状态
+  仅当候选细分组含 WITH_MCC / WITH_CC / NO_CC 时计算
+  主诊断查 cce_codes.json（27,143 条）得排除表 → 扫其他诊断：MCC（4,477 条）优先于 CC（8,009 条）
+       ↓
+【第 5 步】上海 DRG 细分组顺序匹配（1,534 组）
+  按 drg_rules.json 数组顺序逐条检查，第一条全部满足的规则即命中：
+  ├─ 可选补充编码清单 adrgRule（如 BE2_00.6_a 颅内动脉操作、RS1*_a 淋巴瘤）
+  ├─ 条件标签 conditions：DEATH / NEW_TECHNIQUE / AGE_LT_18 / AGE_GE_65
+  ├─ 诊断或手术前缀：SPECIFIC_DIAGNOSIS_PREFIX / SPECIFIC_PROCEDURE_PREFIX
+  └─ 严重度与兜底：WITH_MCC / WITH_CC / NO_CC / ADRG_ONLY
+       ↓
+返回最终 DRG 编码与名称（注：开源发布版不含权重与参考费用）
+              </pre>
+            </div>
+          </section>
+          <section class="flow-card" id="sh-cases">
+            <span class="flow-index">02 · 实测病例</span>
+            <h2>三例上海 DRG 2.0 验证结果</h2>
+            <div class="flow-table-wrap">
+              <table class="flow-table">
+                <thead>
+                  <tr><th>诊断</th><th>操作</th><th>特殊条件</th><th>路径</th><th>最终 DRG</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>J18.900</td><td>无</td><td>男、70 岁</td><td>MDCE → ES3</td><td><strong>ES35_a</strong>（65 岁以上）</td></tr>
+                  <tr><td>C81.000</td><td>无</td><td>男、45 岁、死亡转归</td><td>MDCR → RS1</td><td><strong>RS17_a</strong>（死亡转归，淋巴瘤）</td></tr>
+                  <tr><td>I63.000</td><td>00.6200x005</td><td>女、55 岁、新技术新项目</td><td>MDCB → BE2</td><td><strong>BE2_00.6_n</strong>（使用新技术）</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
+        <div id="fj-drg-flow" class="flow-page" hidden>
+          <div class="eyebrow">FUJIAN-DRG · 2.0</div>
+          <h1>福建 DRG 2.0 分组匹配流程</h1>
+          <p class="flow-lead">
+            病组目录源自《福建省按病组（DRG）付费分组方案2.0版》PDF（共 <strong>839 行</strong>），底层骨架复用国家 <code>chs-2.0</code>（26 个 MDC · 409 个 ADRG 100% 对应）。依据闽医保〔2025〕42号，全省落地口径为 774 个 DRG 付费组 + 50 个按项目据实支付组 + 15 个床日付费组。
+          </p>
+          <section class="flow-card" id="fj-overview">
+            <span class="flow-index">01 · 总览</span>
+            <h2>点击“执行福建 DRG 分组”后，数据依次经过这些判断</h2>
+            <div class="flow-diagram-wrap">
+              <pre class="flow-diagram">
+点击「执行福建 DRG 分组」
+  ↓
+确定主诊断、其他诊断、主操作、其他操作及患者信息
+（性别、年龄、日龄、出生体重；以及眼科单双眼、TOMO部位、射波刀、三维近距离、联合治疗）
+  ↓
+【第 1 步】先期分组（复用 chs-2.0）
+  依次核查：MDCA → MDCP（&lt;366天及体重）→ MDCY（HIV）→ MDCZ（多发创伤 ≥2 部位）
+  ├─ 命中 → 直接得到 MDC 与 ADRG，跳至第 4 步
+  └─ 未命中
+       ↓
+【第 2 步】常规 MDC 匹配（26 个大类，按性别排除 MDCM / MDCN）
+  └─ 未命中 → 记 0000 未入组（福建口径：按最低病组支付标准结算）
+       ↓
+【第 3 步】ADRG 匹配（409 个核心病组）
+  无主操作仅检查内科组；命中内科组但有主操作 → 转入 *QY 歧义组（按对应 MDC 最低病组标准结算）
+       ↓
+【第 4 步】按需计算 CC / MCC / CCE 排除状态
+  主诊断查 cce_codes.json 得排除表 → 扫其他诊断：MCC 优先于 CC
+       ↓
+【第 5 步】福建 DRG 2.0 细分组匹配（816 条规则 + 20 歧义组 + 3 未入组 = 839 行）
+  ├─ 年龄细分：ES3A~C / CD2B / CD3B（≤14 岁）、RK10（≤17 岁）
+  ├─ 眼科专科（参考映射）：CB4 取油/注药/其他；CB5/CB7 双眼/单眼
+  ├─ 放疗专科（参考映射）：RL1A~E（TOMO 头颈/非头颈/射波刀/联合）；RL2A~D（三维/联合）
+  ├─ 靶向免疫（参考映射）：RN21~2F（靶向+免疫 / 靶向 / 免疫 × MCC/CC/无CC）
+  └─ 常规病组：WITH_MCC / WITH_CC / NO_CC / ADRG_ONLY
+       ↓
+返回最终 DRG 编码、名称及结算分类（常规 DRG / 按项目据实支付 / 床日付费 / 最低标准）
+              </pre>
+            </div>
+          </section>
+          <section class="flow-card" id="fj-cases">
+            <span class="flow-index">02 · 实测病例</span>
+            <h2>五例福建 DRG 2.0 验证结果</h2>
+            <div class="flow-table-wrap">
+              <table class="flow-table">
+                <thead>
+                  <tr><th>诊断</th><th>操作</th><th>特殊条件</th><th>路径</th><th>最终 DRG</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>J18.900；N17.900</td><td>无</td><td>男、8 岁</td><td>MDCE → ES3</td><td><strong>ES3A</strong>（≤14 岁，伴 MCC）</td></tr>
+                  <tr><td>Z51.001</td><td>92.2400x007</td><td>男、50 岁、TOMO 头颈部</td><td>MDCR → RL1</td><td><strong>RL1A</strong>（TOMO 头颈部）</td></tr>
+                  <tr><td>Z51.801；N17.900</td><td>99.2800x006；99.2800x005</td><td>女、58 岁</td><td>MDCR → RN2</td><td><strong>RN21</strong>（靶向+免疫，伴 MCC）</td></tr>
+                  <tr><td>H33.000</td><td>14.6x02</td><td>女、55 岁</td><td>MDCC → CB4</td><td><strong>CB4B</strong>（玻璃体取油手术）</td></tr>
+                  <tr><td>F20.900</td><td>无</td><td>男、32 岁</td><td>MDCT → TR1</td><td><strong>TR19</strong>（精神疾病 · 床日付费）</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+        </div>
+        <section class="flow-card" id="three-way-diff">
+          <span class="flow-index">横向对照</span>
+          <h2>全国版（CHS-DRG 3.0）· 上海版（DRG 2.0）· 福建版（DRG 2.0）核心差异</h2>
+          <p class="flow-lead">
+            三套方案在底层版本代际、ADRG 粒度、细分组维度以及结算/权重口径上的主要区别如下：
+          </p>
+          <div class="flow-table-wrap">
+            <table class="flow-table">
+              <thead>
+                <tr>
+                  <th>对比维度</th>
+                  <th>全国版 CHS-DRG 3.0（最初版本）</th>
+                  <th>上海版 DRG 2.0</th>
+                  <th>福建版 DRG 2.0</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>底层骨架</strong></td>
+                  <td>国家 <code>chs-3.0</code>（MDC / ADRG / CC）</td>
+                  <td>国家 <code>chs-2.0</code>（MDC / ADRG / CC）</td>
+                  <td>国家 <code>chs-2.0</code>（MDC / ADRG / CC）</td>
+                </tr>
+                <tr>
+                  <td><strong>MDC / ADRG / DRG 数量</strong></td>
+                  <td>26 / <strong>537</strong>（含 QY/00；常规 492）/ 870</td>
+                  <td>26 / 409 / <strong>1,534</strong></td>
+                  <td>26 / 409 / <strong>839 行</strong>（去 <code>0000</code>/<code>O000</code>/<code>P000</code> 为 836 组）</td>
+                </tr>
+                <tr>
+                  <td><strong>先期分组顺序</strong></td>
+                  <td><code>MDCA</code> 先期分组，其余按排序判定</td>
+                  <td><code>MDCA → MDCP → MDCY → MDCZ</code></td>
+                  <td><code>MDCA → MDCP → MDCY → MDCZ</code></td>
+                </tr>
+                <tr>
+                  <td><strong>CC / MCC 码表规模</strong></td>
+                  <td>MCC 1,581 + CC 6,337（148 排除表）</td>
+                  <td>MCC 4,477 + CC 8,009（27,143 排除映射）</td>
+                  <td>MCC 4,477 + CC 8,009（27,143 排除映射）</td>
+                </tr>
+                <tr>
+                  <td><strong>独有细分维度</strong></td>
+                  <td>3.0 细化外科/复合手术，支持官方表达式直接求值</td>
+                  <td><strong>死亡转归（50）</strong>、<strong>新技术新项目（25）</strong>、大量术式/诊断前缀、15 个本地 <code>.dat</code> 补丁</td>
+                  <td><strong>眼科</strong>（取油/注药、单/双眼）、<strong>放疗</strong>（TOMO 头颈/非头颈、射波刀、三维近距离）、<strong>靶向/免疫</strong>（RN2 拆 9 组）</td>
+                </tr>
+                <tr>
+                  <td><strong>异常组与结算政策</strong></td>
+                  <td>未入组提示人工核对</td>
+                  <td>含 <code>*QY</code> 分流；无死亡/新技术外的额外结算分类</td>
+                  <td>明确 <strong>774 DRG + 50 按项目据实 + 15 精神床日</strong>；<code>0000</code>/<code>*QY</code> 按最低病组标准结算；死亡/新技术走特例单议</td>
+                </tr>
+                <tr>
+                  <td><strong>权重与费用数据</strong></td>
+                  <td><strong>自带 825 组参考权重与费用</strong></td>
+                  <td>开源版不含权重/费用（显示为空）</td>
+                  <td>PDF 不含权重/费用（仅含编码、名称与结算分类）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </main>
     </div>
-    <script src="./flow.js" defer></script>
+    <script src="./flow.js?v=explorer-3" defer></script>
   </body>
 </html>
