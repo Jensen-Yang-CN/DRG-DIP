@@ -1,0 +1,20 @@
+services:
+  drg-dip:
+    image: m.daocloud.io/docker.io/library/python:3.14-slim
+    container_name: drg-dip
+    restart: unless-stopped
+
+    working_dir: /app
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+
+    volumes:
+      - ./:/app:ro
+      - ./logs:/logs
+      - ./start.sh:/start.sh:ro
+
+    ports:
+      - "8765:8765"
+
+    entrypoint: ["/bin/bash", "/start.sh"]
