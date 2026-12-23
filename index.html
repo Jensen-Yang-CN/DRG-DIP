@@ -49,6 +49,7 @@
                   <option value="national">全国版</option>
                   <option value="shanghai">上海版</option>
                   <option value="fujian">福建版</option>
+                  <option value="hebei">河北版</option>
                 </select>
               </label>
               <div class="mode-switch" id="national-mode-switch" role="group" aria-label="切换分组规则">
@@ -381,11 +382,36 @@
                   </div>
                 </div>
               </div>
+              <div class="explorer-grid" id="hb-dip-explorer" hidden>
+                <div class="journey-column">
+                  <h3>规则判断顺序</h3>
+                  <ol class="journey-list">
+                    <li><span class="journey-number">01</span><span><strong>排除校验</strong><small>核对七、主诊断 / 八、主操作排除表</small></span></li>
+                    <li><span class="journey-number">02</span><span><strong>先期 · 辅助细分</strong><small>一、先期与二～四、烧伤 / 肿瘤 / 结核</small></span></li>
+                    <li><span class="journey-number">03</span><span><strong>并项 · 基础规则</strong><small>五、核心病种（含 _KF 开放性骨折与县域基层）</small></span></li>
+                    <li><span class="journey-number">04</span><span><strong>综合病种兜底</strong><small>六、BSZL 保守治疗与 CP01–CP22 大章</small></span></li>
+                  </ol>
+                </div>
+                <div class="case-column">
+                  <h3>点击案例，直接查看河北 DIP 2026 结果</h3>
+                  <div class="case-list">
+                    <button type="button" class="case-button" data-example="hb-county">
+                      <span class="case-mark">A</span><span class="case-copy"><strong>梅尼埃病 · 县域基层</strong><small>H81.0 · 无主操作</small></span><span class="case-target">H81.0 <span aria-hidden="true">→</span></span>
+                    </button>
+                    <button type="button" class="case-button" data-example="hb-kf">
+                      <span class="case-mark">B</span><span class="case-copy"><strong>开放性胫骨骨折 · _KF</strong><small>S82.210 + 79.2601</small></span><span class="case-target">_KF <span aria-hidden="true">→</span></span>
+                    </button>
+                    <button type="button" class="case-button" data-example="hb-cp">
+                      <span class="case-mark">C</span><span class="case-copy"><strong>循环系统 · 综合大章兜底</strong><small>I99.000 · 无主操作</small></span><span class="case-target">CP09:BSZL <span aria-hidden="true">→</span></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </section>
           </section>
         </div>
       </main>
     </div>
-    <script type="module" src="./app.js?v=explorer-3"></script>
+    <script type="module" src="./app.js?v=explorer-4"></script>
   </body>
 </html>

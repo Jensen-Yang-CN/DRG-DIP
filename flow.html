@@ -38,6 +38,7 @@
                 <option value="national">全国版</option>
                 <option value="shanghai">上海版</option>
                 <option value="fujian">福建版</option>
+                <option value="hebei">河北版</option>
               </select>
             </label>
             <div class="mode-switch" id="flow-national-switch" role="group" aria-label="切换分组流程">
@@ -45,7 +46,7 @@
               <button id="flow-mode-drg" class="mode-button" type="button" aria-pressed="false">DRG 流程</button>
             </div>
           </div>
-          <span>当前页面内切换，全国、上海与福建流程彼此独立</span>
+          <span>当前页面内切换，各地区流程彼此独立</span>
         </div>
         <div id="flow-book">
         <div id="dip-flow" class="flow-page">
@@ -744,6 +745,65 @@
             </div>
           </section>
         </div>
+        <div id="hb-dip-flow" class="flow-page" hidden>
+          <div class="eyebrow">HEBEI-DIP · 2026</div>
+          <h1>河北 DIP 2026 分组匹配流程</h1>
+          <p class="flow-lead">
+            规则源自河北省医保局、省卫健委联合印发的《全省病种（组）目录库（2026版）》（冀医保函〔2026〕87号），共 <strong>6,587 个核心病种 + 1,396 个综合病种 = 7,983 个病种</strong>。独立按工作表语义名称与表头解析，不耦合国家 3.0 快照。（注：河北 DRG 2026 附件仅为病组结果目录、暂缺规则配置表，故河北版当前仅接入 DIP。）
+          </p>
+          <section class="flow-card" id="hb-overview">
+            <span class="flow-index">01 · 总览</span>
+            <h2>点击“执行河北 DIP 分组”后，数据依次经过这些判断</h2>
+            <div class="flow-diagram-wrap">
+              <pre class="flow-diagram">
+点击「执行河北 DIP 分组」
+  ↓
+【第 1 步】排除表校验
+  ├─ 七、不纳入分组的主要诊断列表（4,742 码）→ 命中即停止
+  └─ 八、不纳入分组的主要手术操作列表（4,109 码）
+       ├─ 按保守治疗入组（4,015 码）→ 清空有效主操作，继续
+       ├─ 不可作为主要手术操作（87 码）→ 停止
+       └─ 7 个胃肠镜编码 → 仅当主诊断属于指定消化/肿瘤范围时放行
+  ↓
+【第 2 步】一、先期分组（19 条；国家核心）
+  含移植、人工心脏/人工肝；ECMO / 呼吸机≥96h±CRRT 不限主操作；P07 不限主诊（&lt;29天）
+  ↓
+【第 3 步】二～四、诊断辅助细分（113 条；国家核心）
+  烧伤（25 条）→ 肿瘤（42 条）→ 结核（46 条，耐药查附表 48 码或 U84.300）
+  ↓
+【第 4 步】五、并向、基础规则（6,455 条有序号规则；跳过末尾 1 条无序号孤立行）
+  先查「并项」（2,815 条），未命中再查「基础规则」（3,640 条）；
+  含国家核心 / 本地核心 / 本地核心-笼统核心（237）/ 本地核心-新技术（33）；
+  结尾带 _KF 的 6 条规则需主诊断命中「附表-开放性手术(_KF结尾病种)」（11 码）
+  ├─ 命中 → 附加该行「基层病种」/「基层病种（县域）」标识（共 161 个）
+  └─ 未命中
+       ↓
+【第 5 步】六、综合病种兜底（1,396 条）
+  ├─ 无有效主操作 → 精确/前缀匹配 BSZL 保守治疗组，仍未命中按 ICD-10 章落入 CP01–CP22:BSZL
+  └─ 有有效主操作 → 展示同主诊断的 SS / ZDXCZ / ZLXCZ 候选（当前目录未附操作分类字典）
+              </pre>
+            </div>
+          </section>
+          <section class="flow-card" id="hb-cases">
+            <span class="flow-index">02 · 验证病例</span>
+            <h2>河北 DIP 2026 典型验证用例</h2>
+            <div class="flow-table-wrap">
+              <table class="flow-table">
+                <thead>
+                  <tr><th>诊断</th><th>操作</th><th>命中规则 / 病种</th><th>说明</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>H81.0</td><td>无</td><td><strong>H81.0</strong></td><td>本地核心 · 基层病种（县域）</td></tr>
+                  <tr><td>S82.210</td><td>79.2601</td><td><strong>S82.2:79.2601_KF</strong></td><td>开放性骨折命中 _KF 附表</td></tr>
+                  <tr><td>J18.900</td><td>33.2402；39.6500</td><td><strong>XQ-11</strong></td><td>ECMO 不限定主操作，先期命中</td></tr>
+                  <tr><td>K29.700</td><td>44.1300x001</td><td><strong>K29.7:44.1300x001|45.1300x004</strong></td><td>胃镜例外范围放行</td></tr>
+                  <tr><td>I99.000</td><td>无</td><td><strong>CP09:BSZL</strong></td><td>综合病种 · ICD-10 章兜底</td></tr>
+                  <tr><td>A09.0</td><td>99.9999</td><td>待操作分类</td><td>列出候选 A09:SS / ZDXCZ / ZLXCZ</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
         </div>
         <section class="flow-card" id="three-way-diff">
           <span class="flow-index">横向对照</span>
@@ -810,6 +870,6 @@
         </section>
       </main>
     </div>
-    <script src="./flow.js?v=explorer-3" defer></script>
+    <script src="./flow.js?v=explorer-4" defer></script>
   </body>
 </html>

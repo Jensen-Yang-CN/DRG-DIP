@@ -16,6 +16,9 @@ from sh_drg_grouping import search_catalog as sh_drg_search_catalog
 from fj_drg_grouping import catalog as fj_drg_catalog
 from fj_drg_grouping import group_case as fj_drg_group_case
 from fj_drg_grouping import search_catalog as fj_drg_search_catalog
+from hb_dip_grouping import catalog as hb_dip_catalog
+from hb_dip_grouping import group_case as hb_dip_group_case
+from hb_dip_grouping import load_rules as hb_dip_load_rules
 
 PUBLIC_FILES = {
     "/", "/index.html", "/flow.html", "/styles.css", "/flow.css",
@@ -30,6 +33,8 @@ class DemoHandler(SimpleHTTPRequestHandler):
     drg_summary = drg_catalog()
     sh_drg_summary = sh_drg_catalog()
     fj_drg_summary = fj_drg_catalog()
+    hb_dip_rules = hb_dip_load_rules()
+    hb_dip_summary = hb_dip_catalog(hb_dip_rules)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -54,6 +59,8 @@ class DemoHandler(SimpleHTTPRequestHandler):
                 self._json(200, self.sh_drg_summary)
             elif req_mode == "fj_drg":
                 self._json(200, self.fj_drg_summary)
+            elif req_mode == "hb_dip":
+                self._json(200, self.hb_dip_summary)
             else:
                 self._json(200, self.suggestions)
         elif route.path == "/api/search":
@@ -113,10 +120,12 @@ class DemoHandler(SimpleHTTPRequestHandler):
                 self._json(200, sh_drg_group_case(payload))
             elif mode == "fj_drg":
                 self._json(200, fj_drg_group_case(payload))
+            elif mode == "hb_dip":
+                self._json(200, hb_dip_group_case(self.hb_dip_rules, payload))
             elif mode == "dip":
                 self._json(200, group_case(self.rules, payload))
             else:
-                raise ValueError("mode 必须是 dip、drg、sh_drg 或 fj_drg")
+                raise ValueError("mode 必须是 dip、drg、sh_drg、fj_drg 或 hb_dip")
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             self._json(400, {"error": str(exc)})
 

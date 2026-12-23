@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const state = {
-  region: 'national', mode: 'dip', data: null, dipData: null, drgData: null, shDrgData: null, fjDrgData: null,
+  region: 'national', mode: 'dip', data: null, dipData: null, drgData: null, shDrgData: null, fjDrgData: null, hbDipData: null,
   diagnoses: [], operations: [], suggestions: { dx: [], op: [] }, switching: false,
 };
 const norm = value => String(value ?? '').trim().toUpperCase().replace(/\s+/g, '');
@@ -67,7 +67,7 @@ async function addCode(kind, rawCode, suppliedName = '', ccType = '') {
     showError(`${code} 已添加，请勿重复输入。`);
     return;
   }
-  const item = { code, name: suppliedName || (state.mode === 'dip' ? exactName(code, kind) : ''), ccType };
+  const item = { code, name: suppliedName || ((state.mode === 'dip' || state.mode === 'hb_dip') ? exactName(code, kind) : ''), ccType };
   list.push(item);
   input.value = '';
   $(kind === 'dx' ? 'diagnosis-suggestions' : 'operation-suggestions').hidden = true;
@@ -201,14 +201,24 @@ function renderResult(result) {
   $('trace-card').hidden = false;
   renderTrace(result.trace);
 
+  const isHb = result.scheme === 'hb_dip';
   const hero = node('div', 'result-hero');
-  const status = node('div', `result-status ${result.status === 'matched' ? '' : 'warn'}`, result.status === 'matched' ? '匹配完成 · 核心病种' : '规则检查结果');
+  const statusText = result.status === 'matched'
+    ? (isHb ? `匹配完成 · ${result.hit?.diseaseKind || '核心病种'}` : '匹配完成 · 核心病种')
+    : result.status === 'comprehensive_pending'
+      ? '未命中核心病种 · 待操作分类'
+      : '规则检查结果';
+  const status = node('div', `result-status ${result.status === 'matched' ? '' : 'warn'}`, statusText);
   hero.append(status);
   if (result.hit) {
     hero.append(node('h3', '', result.hit.key), node('p', '', result.hit.name));
     const chips = node('div', 'result-chips');
     chips.append(node('span', 'result-chip', result.hit.sectionLabel), node('span', 'result-chip neutral', `表内序号 ${result.hit.number}`));
-    if (result.grassroots?.length) chips.append(node('span', 'result-chip', `基层病种 · 第 ${result.grassroots[0].number} 项`));
+    if (isHb && result.hit.diseaseKind) chips.append(node('span', 'result-chip neutral', result.hit.diseaseKind));
+    if (result.grassroots?.length) {
+      chips.append(node('span', 'result-chip',
+        isHb ? result.grassroots[0].name : `基层病种 · 第 ${result.grassroots[0].number} 项`));
+    }
     hero.append(chips);
     root.append(hero);
     const grid = node('div', 'result-grid');
@@ -232,13 +242,30 @@ function renderResult(result) {
       root.append(more);
     }
   } else {
-    hero.append(node('h3', '', result.status === 'excluded' ? '不纳入分组' : result.status === 'unmatched' ? '未命中核心规则' : '需要核对输入'));
+    const fallbackTitle = result.status === 'excluded'
+      ? '不纳入分组'
+      : result.status === 'comprehensive_pending'
+        ? '综合病种候选（待操作分类）'
+        : result.status === 'unmatched'
+          ? '未命中核心规则'
+          : '需要核对输入';
+    hero.append(node('h3', '', fallbackTitle));
     hero.append(node('p', '', result.message));
     const chips = node('div', 'result-chips');
-    chips.append(node('span', 'result-chip neutral', result.status === 'unmatched' ? '不自动判定为综合病种' : '已停止后续规则匹配'));
+    chips.append(node('span', 'result-chip neutral',
+      result.status === 'comprehensive_pending'
+        ? '当前河北目录未附 SS/ZDXCZ/ZLXCZ 分类表'
+        : result.status === 'unmatched'
+          ? '不自动判定为综合病种'
+          : '已停止后续规则匹配'));
     hero.append(chips);
     root.append(hero);
-    if (result.status === 'unmatched') {
+    if (result.status === 'comprehensive_pending' && result.alternatives?.length) {
+      const box = node('div', 'rule-box');
+      box.append(node('strong', '', '按主诊断匹配的综合病种候选'));
+      result.alternatives.forEach(item => ruleLine(box, item.key, item.name));
+      root.append(box);
+    } else if (result.status === 'unmatched') {
       const box = node('div', 'rule-box');
       box.append(node('strong', '', '下一步建议'), node('div', 'detail-value', '请核对主诊断、主操作及其他诊断、操作是否录入完整。'));
       root.append(box);
@@ -323,9 +350,11 @@ function renderEmpty() {
     ? '填写主要诊断后点击“执行上海 DRG 分组”，这里会显示上海 DRG 2.0 细分组结果与判定路径。'
     : state.mode === 'fj_drg'
       ? '填写主要诊断后点击“执行福建 DRG 分组”，这里会显示福建 DRG 2.0 细分组结果与结算类型。'
-      : state.mode === 'drg'
-        ? '填写主要诊断后点击“执行 DRG 分组”，这里会显示 MDC → ADRG → DRG 的结果、参考权重和费用。'
-        : '填写主要诊断后点击“执行 DIP 分组”，这里会显示命中的核心病种和依据。'));
+      : state.mode === 'hb_dip'
+        ? '填写主要诊断后点击“执行河北 DIP 分组”，这里会显示核心病种、基层/县域标识或综合病种兜底结果。'
+        : state.mode === 'drg'
+          ? '填写主要诊断后点击“执行 DRG 分组”，这里会显示 MDC → ADRG → DRG 的结果、参考权重和费用。'
+          : '填写主要诊断后点击“执行 DIP 分组”，这里会显示命中的核心病种和依据。'));
   root.append(empty);
   $('trace-card').hidden = true;
 }
@@ -354,11 +383,14 @@ function resetFormFields() {
 function applyMode(mode) {
   const isSh = mode === 'sh_drg';
   const isFj = mode === 'fj_drg';
-  const isLocal = isSh || isFj;
+  const isHb = mode === 'hb_dip';
+  const isLocal = isSh || isFj || isHb;
   const drg = mode === 'drg';
-  state.region = isSh ? 'shanghai' : isFj ? 'fujian' : 'national';
+  state.region = isSh ? 'shanghai' : isFj ? 'fujian' : isHb ? 'hebei' : 'national';
   state.mode = mode;
-  state.data = isSh ? state.shDrgData : isFj ? state.fjDrgData : (drg ? state.drgData : state.dipData);
+  state.data = isSh ? state.shDrgData : isFj ? state.fjDrgData : isHb ? state.hbDipData : (drg ? state.drgData : state.dipData);
+  if (isHb && state.hbDipData?.suggestions) state.suggestions = state.hbDipData.suggestions;
+  else if (mode === 'dip' && state.dipData?.suggestions) state.suggestions = state.dipData.suggestions;
 
   $('region-select').value = state.region;
   $('national-mode-switch').hidden = isLocal;
@@ -370,7 +402,7 @@ function applyMode(mode) {
   $('shanghai-fields').hidden = !isSh;
   $('fujian-fields').hidden = !isFj;
 
-  const flowHref = isSh ? './flow.html?region=sh' : isFj ? './flow.html?region=fj' : './flow.html';
+  const flowHref = isSh ? './flow.html?region=sh' : isFj ? './flow.html?region=fj' : isHb ? './flow.html?region=hb' : './flow.html';
   $('intro-flow-link').href = flowHref;
   $('explorer-flow-link').href = flowHref;
 
@@ -389,6 +421,7 @@ function applyMode(mode) {
     $('drg-explorer').hidden = true;
     $('sh-drg-explorer').hidden = false;
     $('fj-drg-explorer').hidden = true;
+    $('hb-dip-explorer').hidden = true;
     $('rule-stats').textContent = `${state.shDrgData?.mdcCount || 0} 条 MDC 规则 · ${state.shDrgData?.adrgCount || 0} 条 ADRG 规则 · ${(state.shDrgData?.drgCount || 0).toLocaleString('zh-CN')} 条 DRG 规则`;
   } else if (isFj) {
     $('brand-rule').textContent = '当前规则：福建版 DRG 2.0';
@@ -405,7 +438,25 @@ function applyMode(mode) {
     $('drg-explorer').hidden = true;
     $('sh-drg-explorer').hidden = true;
     $('fj-drg-explorer').hidden = false;
+    $('hb-dip-explorer').hidden = true;
     $('rule-stats').textContent = `${state.fjDrgData?.mdcCount || 0} 条 MDC 规则 · ${state.fjDrgData?.adrgCount || 0} 条 ADRG 规则 · ${state.fjDrgData?.drgCount || 0} 行病组目录`;
+  } else if (isHb) {
+    $('brand-rule').textContent = '当前规则：河北版 DIP 2026';
+    $('topbar-mode').textContent = '河北 DIP 2026';
+    $('intro-eyebrow').textContent = 'HEBEI-DIP · 2026';
+    $('intro-copy').textContent = '源自冀医保函〔2026〕87号附件 2，独立解析 10 张工作表（含 _KF 开放性骨折、县域基层与综合病种兜底）。';
+    $('input-mode-chip').textContent = '河北版 DIP 2026';
+    $('result-mode-chip').textContent = '河北版 DIP 2026';
+    $('run-label').textContent = '执行河北 DIP 分组';
+    $('diagnosis-input').placeholder = '输入 ICD-10 编码或诊断名称，如 H81.0、S82.210、I99.000';
+    $('operation-input').placeholder = '输入操作编码或名称，如 79.2601';
+    $('basic-hint').textContent = '河北 DIP 2026 读取主/其他诊断、操作、天龄与出生体重；DRG 暂缺规则配置表未接入';
+    $('dip-explorer').hidden = true;
+    $('drg-explorer').hidden = true;
+    $('sh-drg-explorer').hidden = true;
+    $('fj-drg-explorer').hidden = true;
+    $('hb-dip-explorer').hidden = false;
+    $('rule-stats').textContent = `${(state.hbDipData?.coreCount || 0).toLocaleString('zh-CN')} 个核心病种 · ${(state.hbDipData?.comprehensiveCount || 0).toLocaleString('zh-CN')} 个综合病种 · ${state.hbDipData?.grassrootsCount || 0} 个基层/县域病种`;
   } else {
     $('brand-rule').textContent = `当前规则：全国版 ${drg ? 'CHS-DRG' : 'CHS-DIP'} 3.0`;
     $('topbar-mode').textContent = drg ? 'CHS-DRG 3.0' : 'CHS-DIP 3.0';
@@ -429,6 +480,7 @@ function applyMode(mode) {
     $('drg-explorer').hidden = !drg;
     $('sh-drg-explorer').hidden = true;
     $('fj-drg-explorer').hidden = true;
+    $('hb-dip-explorer').hidden = true;
     $('rule-stats').textContent = drg
       ? `${state.drgData?.mdcCount || 0} 条 MDC 规则 · ${state.drgData?.adrgCount || 0} 条 ADRG 规则 · ${state.drgData?.drgCount || 0} 条 DRG 规则`
       : `${state.dipData?.coreCount.toLocaleString('zh-CN') || 0} 条核心规则 · ${state.dipData?.grassrootsCount || 0} 条基层病种`;
@@ -440,11 +492,11 @@ function applyMode(mode) {
 
 async function switchMode(mode) {
   if (mode === state.mode || state.switching) return;
-  const targetData = mode === 'sh_drg' ? state.shDrgData : mode === 'fj_drg' ? state.fjDrgData : (mode === 'drg' ? state.drgData : state.dipData);
+  const targetData = mode === 'sh_drg' ? state.shDrgData : mode === 'fj_drg' ? state.fjDrgData : mode === 'hb_dip' ? state.hbDipData : (mode === 'drg' ? state.drgData : state.dipData);
   if (!targetData) {
     showError('该分组方案的规则数据尚未加载完成。'); return;
   }
-  const nextRegion = mode === 'sh_drg' ? 'shanghai' : mode === 'fj_drg' ? 'fujian' : 'national';
+  const nextRegion = mode === 'sh_drg' ? 'shanghai' : mode === 'fj_drg' ? 'fujian' : mode === 'hb_dip' ? 'hebei' : 'national';
   const regionChanged = nextRegion !== state.region;
   const page = $('page-book');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -515,6 +567,16 @@ async function fillExample(kind) {
     state.diagnoses.push({ code: 'I63.000', name: '脑梗死' });
     state.operations.push({ code: '00.6200X005', name: '经皮大脑中动脉球囊扩张成形术' });
   }
+  if (kind === 'hb-county') {
+    state.diagnoses.push({ code: 'H81.0', name: '梅尼埃[美尼尔]病' });
+  }
+  if (kind === 'hb-kf') {
+    state.diagnoses.push({ code: 'S82.210', name: '开放性胫骨骨干骨折' });
+    state.operations.push({ code: '79.2601', name: '胫骨骨折切开复位术' });
+  }
+  if (kind === 'hb-cp') {
+    state.diagnoses.push({ code: 'I99.000', name: '循环系统疾病（章节兜底示例）' });
+  }
   if (kind === 'conservative') state.diagnoses.push({ code: 'J18.900', name: '肺炎' });
   if (kind === 'procedure') {
     state.diagnoses.push({ code: 'J18.900', name: '肺炎' });
@@ -549,7 +611,7 @@ function initActions() {
   $('run-button').onclick = runGrouping;
   $('region-select').addEventListener('change', event => {
     const val = event.target.value;
-    switchMode(val === 'shanghai' ? 'sh_drg' : val === 'fujian' ? 'fj_drg' : 'dip');
+    switchMode(val === 'shanghai' ? 'sh_drg' : val === 'fujian' ? 'fj_drg' : val === 'hebei' ? 'hb_dip' : 'dip');
   });
   $('mode-dip').onclick = () => switchMode('dip');
   $('mode-drg').onclick = () => switchMode('drg');
@@ -595,6 +657,13 @@ async function init() {
     state.fjDrgData = await response.json();
   } catch (error) {
     showError(`福建 DRG 规则加载失败：${error.message}`);
+  }
+  try {
+    const response = await fetch('./api/catalog?mode=hb_dip');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    state.hbDipData = await response.json();
+  } catch (error) {
+    showError(`河北 DIP 规则加载失败：${error.message}`);
   }
 }
 
