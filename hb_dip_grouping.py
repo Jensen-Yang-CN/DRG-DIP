@@ -159,9 +159,12 @@ def best(candidates: list[dict]):
 
 def make_hit(section: str, item: dict, name: str, dx_rule: str, op_rule: str,
              aux_rule: str = "", score: int = 0, conditions: int = 0, key: str = "") -> dict:
+    # 严格按 Excel 前两列「分类-序号」原文拼接；原表病种编码单独保留在 diseaseCode。
+    cat = item.get("category") or ("综合" if section == "comprehensive" else SECTION_LABEL[section])
     return {
-        "key": key or item.get("code") or f"{item['category']}-{item['number']}",
-        "category": item.get("category", SECTION_LABEL[section]),
+        "key": key or f"{cat}-{item['number']}",
+        "diseaseCode": item.get("code", ""),
+        "category": cat,
         "number": item["number"],
         "section": section,
         "sectionLabel": SECTION_LABEL[section],
@@ -203,7 +206,6 @@ def _xq_candidates(rows: list[dict], case: dict) -> list[dict]:
                 "xq", item, item["name"], item["dx"], "",
                 f"{item['ageRule']}；{item['weightRule']}",
                 tie_score(item["dx"]), condition_count(item["dx"], extra=2),
-                key=f"XQ-{item['number']}",
             ))
             continue
         if item["dx"] != "所有诊断" and not diagnosis_matches(case["principalDx"], item["dx"]):
@@ -214,7 +216,6 @@ def _xq_candidates(rows: list[dict], case: dict) -> list[dict]:
             "xq", item, item["name"], item["dx"], item["op"], item["note"],
             tie_score(item["dx"], item["op"], main_weight=10),
             condition_count(item["dx"], operations=((item["op"], case["operations"], None),)),
-            key=f"XQ-{item['number']}",
         ))
     return results
 
@@ -238,7 +239,6 @@ def _fz_candidates(data: dict, case: dict, resistant_set: set[str]) -> list[dict
             "fz_burn", item, name, item["dx"], item["op"], aux,
             tie_score(main_operation=item["op"], related_operation=item["otherOp"], main_weight=10, related_weight=5),
             condition_count(item["dx"], item["otherDx"], operations=((item["op"], operations, main), (item["otherOp"], operations, None))),
-            key=f"FZ-{item['number']}",
         ))
     for item in data["fz_tumor"]:
         if not diagnosis_matches(principal, item["dx"]) or not any(diagnosis_matches(dx, item["otherDx"]) for dx in other):
@@ -250,7 +250,6 @@ def _fz_candidates(data: dict, case: dict, resistant_set: set[str]) -> list[dict
             "fz_tumor", item, name, item["dx"], item["op"], f"其他诊断 {item['otherDx']}",
             tie_score(item["otherDx"], item["op"], main_weight=10),
             condition_count(item["dx"], item["otherDx"], operations=((item["op"], operations, main),)),
-            key=f"FZ-{item['number']}",
         ))
     drug_resistant = principal in resistant_set or any(diagnosis_matches(dx, "U84.300") for dx in other)
     for item in data["fz_tb"]:
@@ -267,7 +266,6 @@ def _fz_candidates(data: dict, case: dict, resistant_set: set[str]) -> list[dict
             "fz_tb", item, name, item["dx"], item["op"], item["note"],
             tie_score(item["dx"], item["op"], main_weight=10),
             condition_count(item["dx"], operations=((item["op"], operations, main),), extra=1),
-            key=f"FZ-{item['number']}",
         ))
     return results
 
@@ -439,10 +437,9 @@ def group_case(data: dict, raw_case: dict) -> dict:
             f"{comp_row['dxName']} · {comp_row['typeName']}",
             comp_row["dx"], "无有效主操作（保守治疗）",
             "ICD-10 章兜底（CP01–CP22）" if is_cp else "按主诊断归入保守治疗综合组",
-            key=comp_row["code"],
         )
         trace.append({"state": "passed", "title": "六、综合病种",
-                      "detail": f"未命中核心病种，无有效主操作，兜底入组 {comp_row['code']}（第 {comp_row['row']} 行）"})
+                      "detail": f"未命中核心病种，无有效主操作，兜底入组 {hit['key']}（原表编码 {comp_row['code']}；第 {comp_row['row']} 行）"})
         return {
             "scheme": "hb_dip", "status": "matched",
             "message": "已匹配河北 DIP 2026 综合病种（保守治疗组）",
@@ -458,7 +455,7 @@ def group_case(data: dict, raw_case: dict) -> dict:
             "scheme": "hb_dip", "status": "comprehensive_pending",
             "message": f"未命中核心病种；按主诊断对应综合病种候选：{labels}",
             "hit": None, "alternatives": [
-                {"key": c["code"], "name": f"{c['dxName']} · {c['typeName']}（第 {c['row']} 行）"}
+                {"key": f"{c.get('category') or '综合'}-{c['number']}", "name": f"{c['code']} · {c['dxName']} · {c['typeName']}（第 {c['row']} 行）"}
                 for c in comp_candidates
             ],
             "trace": trace, "grassroots": [], "processed": case,

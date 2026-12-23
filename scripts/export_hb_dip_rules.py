@@ -206,7 +206,7 @@ def export(source: Path, output: Path = OUTPUT) -> dict:
         code = get_col(r, 2)
         suffix = code.split(":")[-1] if ":" in code else ""
         comprehensive.append({
-            "row": rn, "number": int(seq), "code": code,
+            "row": rn, "category": get_col(r, 0), "number": int(seq), "code": code,
             "dx": get_col(r, 3), "dxName": get_col(r, 4),
             "suffix": suffix, "typeName": get_col(r, 9),
         })

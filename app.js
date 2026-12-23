@@ -215,6 +215,7 @@ function renderResult(result) {
     const chips = node('div', 'result-chips');
     chips.append(node('span', 'result-chip', result.hit.sectionLabel), node('span', 'result-chip neutral', `表内序号 ${result.hit.number}`));
     if (isHb && result.hit.diseaseKind) chips.append(node('span', 'result-chip neutral', result.hit.diseaseKind));
+    if (isHb && result.hit.diseaseCode) chips.append(node('span', 'result-chip neutral', `原表病种编码 ${result.hit.diseaseCode}`));
     if (result.grassroots?.length) {
       chips.append(node('span', 'result-chip',
         isHb ? result.grassroots[0].name : `基层病种 · 第 ${result.grassroots[0].number} 项`));
@@ -237,7 +238,7 @@ function renderResult(result) {
       const more = node('details', 'alternatives');
       more.append(node('summary', '', `另有 ${result.alternatives.length} 条候选规则，点击查看`));
       const list = node('ul');
-      result.alternatives.forEach(item => list.append(node('li', '', `${item.key} · ${item.name}`)));
+      result.alternatives.forEach(item => list.append(node('li', '', `${item.key}${item.diseaseCode ? `（${item.diseaseCode}）` : ''} · ${item.name}`)));
       more.append(list);
       root.append(more);
     }
