@@ -1,0 +1,223 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 290" width="1120" height="290" role="img" aria-labelledby="hero-title-light">
+  <title id="hero-title-light">DRG / DIP 多地区分组演示系统概览</title>
+  <defs>
+    <radialGradient id="ambient-light" cx="22%" cy="18%" r="55%">
+      <stop offset="0%" stop-color="#0062CE" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#0062CE" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="beam-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0062CE" stop-opacity="0" />
+      <stop offset="50%" stop-color="#0062CE" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#0062CE" stop-opacity="0" />
+    </linearGradient>
+    <clipPath id="outer-clip-light">
+      <rect x="1" y="1" width="1118" height="288" rx="22" />
+    </clipPath>
+    <clipPath id="inset-clip-light">
+      <rect x="692" y="28" width="396" height="234" rx="18" />
+    </clipPath>
+  </defs>
+  <style>
+    .transient { opacity: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      .trace-border {
+        opacity: 0.85;
+        stroke-dasharray: 120 880;
+        animation: trace 9s linear infinite;
+      }
+      .glow-breath {
+        animation: breath 6.5s ease-in-out infinite;
+      }
+      .rail-drop {
+        opacity: 0.9;
+        animation: drop 4.2s ease-in-out infinite;
+      }
+      .top-beam {
+        opacity: 0.9;
+        animation: beamSlide 4.4s ease-in-out infinite;
+      }
+      .dot-ring {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: ripple 2.6s ease-out infinite;
+      }
+      .dot-ring-2 {
+        animation-delay: 1.3s;
+      }
+      .row-spot-1 { animation: spot1 7.5s ease-in-out infinite; }
+      .row-spot-2 { animation: spot2 7.5s ease-in-out infinite; }
+      .row-spot-3 { animation: spot3 7.5s ease-in-out infinite; }
+      .caret-blink {
+        animation: blink 1.15s steps(1, end) infinite;
+      }
+      .orb-cw {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: spinCW 26s linear infinite;
+      }
+      .orb-ccw {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: spinCCW 18s linear infinite;
+      }
+      @keyframes trace {
+        from { stroke-dashoffset: 0; }
+        to { stroke-dashoffset: -1000; }
+      }
+      @keyframes breath {
+        0%, 100% { opacity: 0.7; }
+        50% { opacity: 1; }
+      }
+      @keyframes drop {
+        0% { transform: translateY(0); opacity: 0; }
+        20% { opacity: 0.95; }
+        80% { opacity: 0.95; }
+        100% { transform: translateY(206px); opacity: 0; }
+      }
+      @keyframes beamSlide {
+        0% { transform: translateX(-140px); opacity: 0; }
+        20%, 80% { opacity: 0.9; }
+        100% { transform: translateX(420px); opacity: 0; }
+      }
+      @keyframes ripple {
+        0% { transform: scale(1); opacity: 0.75; }
+        100% { transform: scale(2.8); opacity: 0; }
+      }
+      @keyframes spot1 {
+        0%, 30% { opacity: 0.55; }
+        36%, 100% { opacity: 0; }
+      }
+      @keyframes spot2 {
+        0%, 32% { opacity: 0; }
+        36%, 64% { opacity: 0.55; }
+        70%, 100% { opacity: 0; }
+      }
+      @keyframes spot3 {
+        0%, 66% { opacity: 0; }
+        70%, 96% { opacity: 0.55; }
+        100% { opacity: 0; }
+      }
+      @keyframes blink {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      @keyframes spinCW {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes spinCCW {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(-360deg); }
+      }
+    }
+  </style>
+
+  <!-- Outer card -->
+  <rect x="1" y="1" width="1118" height="288" rx="22" fill="#F5F5F7" stroke="#D1D1D6" stroke-width="1" />
+
+  <!-- Ambient glow + orbital rings clipped to outer card -->
+  <g clip-path="url(#outer-clip-light)" aria-hidden="true">
+    <rect class="glow-breath" x="1" y="1" width="1118" height="288" fill="url(#ambient-light)" />
+    <g transform="translate(590, 64)">
+      <g class="orb-cw">
+        <circle cx="0" cy="0" r="88" fill="none" stroke="#D1D1D6" stroke-width="1" stroke-dasharray="4 8" opacity="0.65" />
+        <circle cx="88" cy="0" r="2.6" fill="#0062CE" opacity="0.7" />
+      </g>
+    </g>
+    <g transform="translate(590, 64)">
+      <g class="orb-ccw">
+        <circle cx="0" cy="0" r="56" fill="none" stroke="#D1D1D6" stroke-width="1" stroke-dasharray="3 6" opacity="0.55" />
+        <circle cx="-56" cy="0" r="2.2" fill="#0062CE" opacity="0.55" />
+      </g>
+    </g>
+  </g>
+
+  <!-- Perimeter specular trace -->
+  <rect class="transient trace-border" x="1" y="1" width="1118" height="288" rx="22"
+        fill="none" stroke="#0062CE" stroke-width="1.5" pathLength="1000" aria-hidden="true" />
+
+  <!-- Left column -->
+  <!-- Status pill -->
+  <rect x="38" y="34" width="214" height="30" rx="15" fill="#FFFFFF" stroke="#D1D1D6" stroke-width="1" />
+  <g transform="translate(54, 49)" aria-hidden="true">
+    <circle class="transient dot-ring" cx="0" cy="0" r="4" fill="none" stroke="#34C759" stroke-width="1.4" />
+    <circle class="transient dot-ring dot-ring-2" cx="0" cy="0" r="4" fill="none" stroke="#34C759" stroke-width="1.4" />
+    <circle cx="0" cy="0" r="4" fill="#34C759" />
+  </g>
+  <text x="68" y="54" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="12" font-weight="600" fill="#000000">5 套独立规则 · Docker Ready</text>
+
+  <!-- Title + short accent bar -->
+  <text x="38" y="114" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="36" font-weight="700" letter-spacing="-0.02em" fill="#000000">DRG / DIP 分组演示系统</text>
+  <rect x="38" y="128" width="64" height="3.5" rx="1.75" fill="#0062CE" />
+
+  <!-- Subtitle -->
+  <text x="38" y="164" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="15" font-weight="400" fill="#4A4A4F">全国 3.0 · 上海 2.0 · 福建 2.0 · 河北 DIP 2026</text>
+  <text x="38" y="188" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="14" font-weight="400" fill="#4A4A4F">纯 Python 标准库规则引擎 · 地区隔离 · 全链路路径追溯</text>
+
+  <!-- 3 topic chips with monoline icons -->
+  <g transform="translate(38, 222)">
+    <rect x="0" y="0" width="162" height="34" rx="10" fill="#FFFFFF" stroke="#D1D1D6" stroke-width="1" />
+    <g transform="translate(12, 8)" fill="none" stroke="#0062CE" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 17V7l8-4 8 4v10l-8 4-8-4Z" transform="scale(0.75)" />
+      <path d="M12 11v10" transform="scale(0.75)" />
+    </g>
+    <text x="36" y="21.5" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="12.5" font-weight="600" fill="#1D1D1F">全国 DIP / DRG 3.0</text>
+  </g>
+  <g transform="translate(212, 222)">
+    <rect x="0" y="0" width="138" height="34" rx="10" fill="#FFFFFF" stroke="#D1D1D6" stroke-width="1" />
+    <g transform="translate(12, 8)" fill="none" stroke="#0062CE" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h10" transform="scale(0.75)" />
+    </g>
+    <text x="36" y="21.5" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="12.5" font-weight="600" fill="#1D1D1F">上海 · 福建 2.0</text>
+  </g>
+  <g transform="translate(362, 222)">
+    <rect x="0" y="0" width="134" height="34" rx="10" fill="#FFFFFF" stroke="#D1D1D6" stroke-width="1" />
+    <g transform="translate(12, 8)" fill="none" stroke="#0062CE" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3l8 4.5v5c0 4.8-3.4 8-8 9.5-4.6-1.5-8-4.7-8-9.5v-5L12 3Z" transform="scale(0.75)" />
+      <path d="M9 12l2 2 4-4" transform="scale(0.75)" />
+    </g>
+    <text x="36" y="21.5" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="12.5" font-weight="600" fill="#1D1D1F">河北 DIP 2026</text>
+  </g>
+
+  <!-- Vertical divider rail with travelling photon -->
+  <line x1="660" y1="36" x2="660" y2="254" stroke="#E5E5EA" stroke-width="1" />
+  <g transform="translate(660, 36)" aria-hidden="true">
+    <rect class="transient rail-drop" x="-1.25" y="0" width="2.5" height="14" rx="1.25" fill="#0062CE" />
+  </g>
+
+  <!-- Right inset grouped card -->
+  <rect x="692" y="28" width="396" height="234" rx="18" fill="#FFFFFF" stroke="#D1D1D6" stroke-width="1" />
+  <g clip-path="url(#inset-clip-light)" aria-hidden="true">
+    <rect class="transient top-beam" x="692" y="28" width="140" height="2.5" fill="url(#beam-light)" />
+  </g>
+  <text x="716" y="56" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="11" font-weight="700" letter-spacing="0.08em" fill="#4A4A4F">ACTIVE RULE SNAPSHOTS</text>
+  <line x1="712" y1="68" x2="1068" y2="68" stroke="#E5E5EA" stroke-width="1" />
+
+  <!-- Row 1 -->
+  <rect class="transient row-spot-1" x="706" y="76" width="368" height="44" rx="10" fill="#E8F1FC" />
+  <rect x="716" y="90" width="3" height="16" rx="1.5" fill="#0062CE" />
+  <text x="729" y="102" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="13.5" font-weight="600" fill="#000000">全国 CHS-DIP / DRG 3.0</text>
+  <text x="1046" y="102" text-anchor="end" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#0055B3">5,125 / 870</text>
+  <path d="M1056 93l4.5 4.5-4.5 4.5" fill="none" stroke="#6E6E73" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" />
+  <line x1="726" y1="124" x2="1066" y2="124" stroke="#E5E5EA" stroke-width="1" />
+
+  <!-- Row 2 -->
+  <rect class="transient row-spot-2" x="706" y="128" width="368" height="44" rx="10" fill="#E8F1FC" />
+  <rect x="716" y="142" width="3" height="16" rx="1.5" fill="#0062CE" opacity="0.72" />
+  <text x="729" y="154" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="13.5" font-weight="600" fill="#000000">上海 / 福建 DRG 2.0</text>
+  <text x="1046" y="154" text-anchor="end" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#0055B3">1,534 / 839</text>
+  <path d="M1056 145l4.5 4.5-4.5 4.5" fill="none" stroke="#6E6E73" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" />
+  <line x1="726" y1="176" x2="1066" y2="176" stroke="#E5E5EA" stroke-width="1" />
+
+  <!-- Row 3 -->
+  <rect class="transient row-spot-3" x="706" y="180" width="368" height="44" rx="10" fill="#E8F1FC" />
+  <rect x="716" y="194" width="3" height="16" rx="1.5" fill="#0062CE" opacity="0.52" />
+  <text x="729" y="206" font-family='-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif' font-size="13.5" font-weight="600" fill="#000000">河北 DIP 2026</text>
+  <text x="1046" y="206" text-anchor="end" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="12" font-weight="600" fill="#0055B3">7,983 病种</text>
+  <path d="M1056 197l4.5 4.5-4.5 4.5" fill="none" stroke="#6E6E73" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" />
+
+  <!-- Footer monospace stack -->
+  <line x1="712" y1="229" x2="1068" y2="229" stroke="#E5E5EA" stroke-width="1" />
+  <text x="716" y="249" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace' font-size="11" fill="#4A4A4F">python 3.10+ · stdlib · http api · docker compose</text>
+  <rect class="caret-blink" x="1058" y="239" width="6" height="12" rx="1" fill="#0062CE" aria-hidden="true" />
+</svg>
