@@ -37,6 +37,7 @@ DRG-DIP/
 ├── docs/
 │   └── images/
 │       ├── homepage.jpg                            全国版单病例分组首页预览
+│       ├── dip-result.jpg                          全国版 DIP 3.0 分组结果与判断路径预览
 │       ├── region-switch.png                       地区版本下拉切换菜单
 │       ├── shanghai-home.jpg                       上海版 DRG 2.0 分组首页预览
 │       ├── fujian-home.jpg                         福建版 DRG 2.0 分组首页预览
@@ -49,9 +50,11 @@ DRG-DIP/
 
 ## 界面预览
 
-### 全国版首页与地区版本下拉切换
+### 全国版首页、分组结果与地区版本下拉切换
 
 ![全国版单病例分组首页](docs/images/homepage.jpg)
+
+![全国版 DIP 3.0 分组结果与判断路径](docs/images/dip-result.jpg)
 
 ![地区版本下拉切换（全国版 / 上海版 / 福建版）](docs/images/region-switch.png)
 
