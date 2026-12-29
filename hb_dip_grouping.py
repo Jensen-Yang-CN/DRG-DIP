@@ -223,27 +223,34 @@ def _xq_candidates(rows: list[dict], case: dict) -> list[dict]:
 def _fz_candidates(data: dict, case: dict, resistant_set: set[str]) -> list[dict]:
     principal, other = case["principalDx"], case["otherDx"]
     main, operations = case["effectiveMainOperation"], case["effectiveOperations"]
+    other_ops = operations[1:] if main else operations
     results = []
     for item in data["fz_burn"]:
         if not diagnosis_matches(principal, item["dx"]) or not any(diagnosis_matches(dx, item["otherDx"]) for dx in other):
             continue
-        if item["op"] and not main_operation_matches(item["op"], main, operations):
-            continue
-        if item["otherOp"] and not operation_matches(item["otherOp"], operations):
+        if item["op"] and not main_operation_matches(item["op"], main, [main] if main else []):
             continue
         if not item["op"] and main:
+            continue
+        if item["otherOp"]:
+            if not operation_matches(item["otherOp"], other_ops):
+                continue
+        elif other_ops:
             continue
         name = f"{item['dxName']} · {item['otherDxName']}" + (f" · {item['opName']}" if item["opName"] else "")
         aux = f"其他诊断 {item['otherDx']}" + (f"；相关操作 {item['otherOp']}" if item["otherOp"] else "")
         results.append(make_hit(
             "fz_burn", item, name, item["dx"], item["op"], aux,
             tie_score(main_operation=item["op"], related_operation=item["otherOp"], main_weight=10, related_weight=5),
-            condition_count(item["dx"], item["otherDx"], operations=((item["op"], operations, main), (item["otherOp"], operations, None))),
+            condition_count(item["dx"], item["otherDx"], operations=((item["op"], [main] if main else [], main), (item["otherOp"], other_ops, None))),
         ))
     for item in data["fz_tumor"]:
         if not diagnosis_matches(principal, item["dx"]) or not any(diagnosis_matches(dx, item["otherDx"]) for dx in other):
             continue
         if not main_operation_matches(item["op"], main, operations):
+            continue
+        matched_cnt = matched_operation_count(item["op"], operations, main)
+        if other_ops and matched_cnt < 2:
             continue
         name = f"{item['dxName']} · {item['otherDxName']} · {item['opName']}"
         results.append(make_hit(
@@ -255,7 +262,7 @@ def _fz_candidates(data: dict, case: dict, resistant_set: set[str]) -> list[dict
     for item in data["fz_tb"]:
         if not diagnosis_matches(principal, item["dx"]):
             continue
-        if item["op"] and not main_operation_matches(item["op"], main, operations):
+        if item["op"] and (not main_operation_matches(item["op"], main, [main] if main else []) or other_ops):
             continue
         if not item["op"] and main:
             continue
@@ -265,7 +272,7 @@ def _fz_candidates(data: dict, case: dict, resistant_set: set[str]) -> list[dict
         results.append(make_hit(
             "fz_tb", item, name, item["dx"], item["op"], item["note"],
             tie_score(item["dx"], item["op"], main_weight=10),
-            condition_count(item["dx"], operations=((item["op"], operations, main),), extra=1),
+            condition_count(item["dx"], operations=((item["op"], [main] if main else [], main),), extra=1),
         ))
     return results
 
@@ -275,7 +282,7 @@ def _s5_candidates(section: str, rows: list[dict], case: dict, open_fx_set: set[
     main = case["effectiveMainOperation"]
     operations = case["effectiveOperations"]
     is_open_fx = principal in open_fx_set
-    other_ops = [op for op in operations if op != main]
+    other_ops = operations[1:] if main else operations
     results = []
     for item in rows:
         if not diagnosis_matches(principal, item["dx"]):
@@ -283,9 +290,12 @@ def _s5_candidates(section: str, rows: list[dict], case: dict, open_fx_set: set[
         if item["openFracture"] and not is_open_fx:
             continue
         if section == "bx":
-            if not main_operation_matches(item["op"], main, operations):
+            if not main_operation_matches(item["op"], main, [main] if main else []):
                 continue
-            if item["otherOp"] and not operation_matches(item["otherOp"], other_ops):
+            if item["otherOp"]:
+                if not operation_matches(item["otherOp"], other_ops):
+                    continue
+            elif other_ops:
                 continue
             name = f"{item['dxName']} · {item['opName']}" + (f" · {item['otherOpName']}" if item["otherOp"] and item["otherOpName"] else "")
             aux_parts = []
@@ -296,12 +306,12 @@ def _s5_candidates(section: str, rows: list[dict], case: dict, open_fx_set: set[
             score = tie_score(item["dx"], item["op"], item["otherOp"], main_weight=5, related_weight=1, related_bonus=30)
             conds = condition_count(
                 item["dx"],
-                operations=((item["op"], operations, main), (item["otherOp"], other_ops, None)),
+                operations=((item["op"], [main] if main else [], main), (item["otherOp"], other_ops, None)),
                 extra=1 if item["openFracture"] else 0,
             )
             results.append(make_hit(section, item, name, item["dx"], item["op"], "；".join(aux_parts), score, conds))
         else:
-            if item["op"] and not main_operation_matches(item["op"], main, operations):
+            if item["op"] and (not main_operation_matches(item["op"], main, [main] if main else []) or other_ops):
                 continue
             if not item["op"] and main:
                 continue
@@ -310,7 +320,7 @@ def _s5_candidates(section: str, rows: list[dict], case: dict, open_fx_set: set[
             score = tie_score(item["dx"], item["op"], main_weight=1, main_bonus=20)
             conds = condition_count(
                 item["dx"],
-                operations=((item["op"], operations, main),),
+                operations=((item["op"], [main] if main else [], main),),
                 extra=1 if item["openFracture"] else 0,
             )
             results.append(make_hit(section, item, name, item["dx"], item["op"] or "无有效主操作（保守治疗）", aux, score, conds))

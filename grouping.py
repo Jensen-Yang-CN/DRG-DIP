@@ -205,43 +205,50 @@ def xq_candidates(rows, case):
 def fz_candidates(sheets, case, resistant_set):
     principal, other = case["principalDx"], case["otherDx"]
     main, operations = case["effectiveMainOperation"], case["effectiveOperations"]
+    other_ops = operations[1:] if main else operations
     results = []
-    # 肿瘤：主诊断、至少一个其他诊断以及指定主操作组合都要匹配。
+    # 肿瘤（合并列）：匹配主操作组合；若输入了 ≥2 项操作，排除只含单操作分支的规则（如 FZ-1770）。
     for row in sheets["fz_tumor"]["rows"]:
         v = row["v"]
         if not diagnosis_matches(principal, v[2]) or not any(diagnosis_matches(dx, v[4]) for dx in other):
             continue
         if not main_operation_matches(v[6], main, operations):
             continue
+        matched_cnt = matched_operation_count(v[6], operations, main)
+        if other_ops and matched_cnt < 2:
+            continue
         results.append(make_hit("fz_tumor", row, f"{v[3]} · {v[5]} · {v[7]}", v[2], v[6],
                                 f"其他诊断 {v[4]}", tie_score(v[4], v[6], main_weight=10),
                                 condition_count(v[2], v[4], operations=((v[6], operations, main),))))
-    # 烧伤：除主/其他诊断外，分别核对可选的主操作和相关操作列。
+    # 烧伤：主操作只查主操作列（第 1 项）；第 2 项起只查相关操作列；相关列为空时只允许 1 项操作。
     for row in sheets["fz_burn"]["rows"]:
         v = row["v"]
         if not diagnosis_matches(principal, v[2]) or not any(diagnosis_matches(dx, v[4]) for dx in other):
             continue
-        if v[6] and not main_operation_matches(v[6], main, operations):
-            continue
-        if v[8] and not operation_matches(v[8], operations):
+        if v[6] and not main_operation_matches(v[6], main, [main] if main else []):
             continue
         if not v[6] and main:
+            continue
+        if v[8]:
+            if not operation_matches(v[8], other_ops):
+                continue
+        elif other_ops:
             continue
         name = f"{v[3]} · {v[5]}" + (f" · {v[7]}" if v[7] else "")
         aux = f"其他诊断 {v[4]}" + (f"；相关操作 {v[8]}" if v[8] else "")
         results.append(make_hit("fz_burn", row, name, v[2], v[6], aux,
                                 tie_score(main_operation=v[6], related_operation=v[8],
                                           main_weight=10, related_weight=5),
-                                condition_count(v[2], v[4], operations=((v[6], operations, main),
-                                                                          (v[8], operations, None)))))
+                                condition_count(v[2], v[4], operations=((v[6], [main] if main else [], main),
+                                                                          (v[8], other_ops, None)))))
     # 结核：主诊断在耐药目录中，或其他诊断含 U84.300，就按耐药情况选规则。
+    # 无相关操作列：有主操作要求的规则只允许 1 项操作；无主操作要求只接受无有效主操作的病例。
     drug_resistant = principal in resistant_set or any(diagnosis_matches(dx, "U84.300") for dx in other)
-    # 无主操作要求的结核行只接受无有效主操作的病例。
     for row in sheets["fz_tb"]["rows"]:
         v = row["v"]
         if not diagnosis_matches(principal, v[2]):
             continue
-        if v[4] and not main_operation_matches(v[4], main, operations):
+        if v[4] and (not main_operation_matches(v[4], main, [main] if main else []) or other_ops):
             continue
         if not v[4] and main:
             continue
@@ -250,49 +257,55 @@ def fz_candidates(sheets, case, resistant_set):
         name = f"{v[3]} · {v[5] or '保守治疗'} · {'耐药' if drug_resistant else '非耐药'}"
         results.append(make_hit("fz_tb", row, name, v[2], v[4], v[7],
                                 tie_score(v[2], v[4], main_weight=10),
-                                condition_count(v[2], operations=((v[4], operations, main),), extra=1)))
+                                condition_count(v[2], operations=((v[4], [main] if main else [], main),), extra=1)))
     return results
 
 
 
 # ── 第三层：并项规则 BX ───────────────────────────────────────────────
-# 主诊断及主操作组合必须符合；相关操作列有值时，还须由非主操作满足。
+# 主操作列只核对第 1 项主操作；第 2 项及以后只核对相关操作列。
+# 若相关操作列为空，则只允许存在 1 项操作（输入 ≥2 项时不满足该规则）。
 def bx_candidates(rows, case):
     principal, main, operations = case["principalDx"], case["effectiveMainOperation"], case["effectiveOperations"]
+    other_ops = operations[1:] if main else operations
     results = []
     for row in rows:
         v = row["v"]
-        if not diagnosis_matches(principal, v[2]) or not main_operation_matches(v[4], main, operations):
+        if not diagnosis_matches(principal, v[2]) or not main_operation_matches(v[4], main, [main] if main else []):
             continue
-        if v[6] and not operation_matches(v[6], [op for op in operations if op != main]):
+        if v[6]:
+            if not operation_matches(v[6], other_ops):
+                continue
+        elif other_ops:
             continue
         name = f"{v[3]} · {v[5]}" + (f" · {v[7]}" if v[7] and v[6] else "")
         results.append(make_hit("bx", row, name, v[2], v[4], f"相关操作 {v[6]}" if v[6] else "",
                                 tie_score(v[2], v[4], v[6], main_weight=5,
                                           related_weight=1, related_bonus=30),
-                                condition_count(v[2], operations=((v[4], operations, main),
-                                                                  (v[6], [op for op in operations if op != main], None)))))
+                                condition_count(v[2], operations=((v[4], [main] if main else [], main),
+                                                                  (v[6], other_ops, None)))))
     return results
 
 
 
 # ── 第四层：基础规则 JC ───────────────────────────────────────────────
-# 有操作要求的行匹配有效主操作；无操作要求的行只走保守治疗路径。
+# 无相关操作列：有操作要求的行只允许 1 项有效主操作；无操作要求的行只走保守治疗路径。
 def jc_candidates(rows, case):
     principal, main, operations = case["principalDx"], case["effectiveMainOperation"], case["effectiveOperations"]
+    other_ops = operations[1:] if main else operations
     results = []
     for row in rows:
         v = row["v"]
         if not diagnosis_matches(principal, v[2]):
             continue
-        if v[4] and not main_operation_matches(v[4], main, operations):
+        if v[4] and (not main_operation_matches(v[4], main, [main] if main else []) or other_ops):
             continue
         if not v[4] and main:
             continue
         results.append(make_hit("jc", row, f"{v[3]} · {v[5] or '保守治疗'}", v[2],
                                 v[4] or "无有效主操作（保守治疗）", "",
                                 tie_score(v[2], v[4], main_weight=1, main_bonus=20),
-                                condition_count(v[2], operations=((v[4], operations, main),))))
+                                condition_count(v[2], operations=((v[4], [main] if main else [], main),))))
     return results
 
 
