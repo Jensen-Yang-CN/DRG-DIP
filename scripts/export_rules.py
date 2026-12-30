@@ -14,7 +14,7 @@ import openpyxl
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_WORKBOOK = ROOT / "data" / "source" / "按病种分值（DIP）付费3.0版分组方案.xlsx"
+DEFAULT_WORKBOOK = ROOT / "data" / "source" / "按病种分值（DIP）付费3.0版分组方案（医保办函2026-98号）.xlsx"
 OUTPUT = ROOT / "data" / "rules.json"
 
 

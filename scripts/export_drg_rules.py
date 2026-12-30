@@ -19,7 +19,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "data" / "source" / "按病组（DRG）付费3.0版分组方案配置信息（更新）.xlsx"
+SOURCE = ROOT / "data" / "source" / "按病组（DRG）付费3.0版分组方案配置信息（更新_医保办函2026-98号）.xlsx"
 REFERENCE = ROOT / "data" / "source" / "chs_drg_30_reference.js"
 DESTINATION = ROOT / "data" / "drg_rules.json"
 
