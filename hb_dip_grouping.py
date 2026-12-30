@@ -352,26 +352,38 @@ def _comprehensive_lookup(rows: list[dict], principal: str, effective_main: str)
     return "pending", None, best_group
 
 
+def _trace_step(state: str, title: str, detail: str) -> dict:
+    return {"state": state, "title": title, "detail": detail, "description": detail}
+
+
 def group_case(data: dict, raw_case: dict) -> dict:
     raw_dx = raw_case.get("diagnoses") or []
     raw_op = raw_case.get("operations") or []
     principal = norm(raw_dx[0]) if raw_dx else ""
     other = [norm(dx) for dx in raw_dx[1:] if norm(dx)]
     main = norm(raw_op[0]) if raw_op else ""
+    related = [norm(op) for op in raw_op[1:] if norm(op)]
     operations = [norm(op) for op in raw_op if norm(op)]
     diagnoses = [principal, *other] if principal else other
+    codes_meta = {
+        "primaryDiagnosis": principal or None,
+        "otherDiagnoses": other or None,
+        "primaryProcedure": main or None,
+        "relatedProcedures": related or None,
+    }
     trace = []
-    empty = {"scheme": "hb_dip", "hit": None, "alternatives": [], "trace": trace, "grassroots": []}
+    empty = {"scheme": "hb_dip", **codes_meta, "hit": None, "alternatives": [], "trace": trace, "grassroots": []}
     if not principal:
+        trace.append(_trace_step("blocked", "输入检查", "请先录入主诊断编码。"))
         return {**empty, "status": "invalid", "message": "请先录入主诊断编码。"}
 
     ex_dx_map = {norm(item["code"]): item for item in data["excluded_dx"]}
     if principal in ex_dx_map:
         row = ex_dx_map[principal]
-        trace.append({"state": "blocked", "title": "七、主诊断排除检查",
-                      "detail": f"{principal} 命中排除表第 {row['row']} 行：{row['name']}"})
+        trace.append(_trace_step("blocked", "七、主诊断排除检查",
+                                 f"{principal} 命中排除表第 {row['row']} 行：{row['name']}"))
         return {**empty, "status": "excluded", "message": "主诊断属于不纳入分组的编码", "excluded": row}
-    trace.append({"state": "passed", "title": "七、主诊断排除检查", "detail": f"{principal} 未命中主诊断排除表"})
+    trace.append(_trace_step("passed", "七、主诊断排除检查", f"{principal} 未命中主诊断排除表"))
 
     ex_op_map = {norm(item["code"]): item for item in data["excluded_op"]}
     effective_main = main
@@ -380,26 +392,26 @@ def group_case(data: dict, raw_case: dict) -> dict:
         note = row["note"]
         if note == "按保守治疗入组":
             effective_main = ""
-            trace.append({"state": "info", "title": "八、主操作处理",
-                          "detail": f"{main}：{note}（第 {row['row']} 行）。忽略其主操作作用，继续尝试先期、辅助细分、并项、基础与综合病种。"})
+            trace.append(_trace_step("info", "八、主操作处理",
+                                     f"{main}：{note}（第 {row['row']} 行）。忽略其主操作作用，继续尝试先期、辅助细分、并项、基础与综合病种。"))
         elif note == "不可作为主要手术操作":
-            trace.append({"state": "blocked", "title": "八、主操作处理",
-                          "detail": f"{main}：{note}（第 {row['row']} 行）"})
+            trace.append(_trace_step("blocked", "八、主操作处理",
+                                     f"{main}：{note}（第 {row['row']} 行）"))
             return {**empty, "status": "invalid_operation", "message": f"{main} 不可作为主要手术操作"}
         else:
             cond = re.fullmatch(r"(.+)作为主要诊断，可作为主要手术操作", note, flags=re.S)
             if not cond:
-                trace.append({"state": "blocked", "title": "八、主操作处理",
-                              "detail": f"{main} 的说明为「{note}」，暂无法自动判定。"})
+                trace.append(_trace_step("blocked", "八、主操作处理",
+                                         f"{main} 的说明为「{note}」，暂无法自动判定。"))
                 return {**empty, "status": "invalid_operation", "message": f"{main} 的主操作资格需人工核对"}
             allowed = diagnosis_matches(principal, cond[1])
-            trace.append({"state": "passed" if allowed else "blocked", "title": "八、主操作条件检查",
-                          "detail": f"{main}：主诊断 {principal}{'满足' if allowed else '不满足'}例外范围 {norm(cond[1])}（第 {row['row']} 行）"})
+            trace.append(_trace_step("passed" if allowed else "blocked", "八、主操作条件检查",
+                                     f"{main}：主诊断 {principal}{'满足' if allowed else '不满足'}例外范围 {norm(cond[1])}（第 {row['row']} 行）"))
             if not allowed:
                 return {**empty, "status": "invalid_operation", "message": f"{main} 在当前主诊断下不可作为主要手术操作"}
     else:
-        trace.append({"state": "passed", "title": "八、主操作处理",
-                      "detail": f"{main} 未命中操作排除表" if main else "未填写手术操作，按保守治疗路径查找"})
+        trace.append(_trace_step("passed", "八、主操作处理",
+                                 f"{main} 未命中操作排除表" if main else "未填写手术操作，按保守治疗路径查找"))
 
     case = {
         "principalDx": principal, "otherDx": other, "diagnoses": diagnoses,
@@ -423,19 +435,19 @@ def group_case(data: dict, raw_case: dict) -> dict:
         candidates = find()
         if candidates:
             hit = best(candidates)
-            trace.append({"state": "passed", "title": title,
-                          "detail": f"命中 {len(candidates)} 条候选，选用 {hit['key']}（{hit['conditionCount']} 项条件；{hit['diseaseKind']}；第 {hit['row']} 行）"})
+            trace.append(_trace_step("passed", title,
+                                     f"命中 {len(candidates)} 条候选，选用 {hit['key']}（{hit['conditionCount']} 项条件；{hit['diseaseKind']}；第 {hit['row']} 行）"))
             alternatives = sorted((c for c in candidates if c is not hit), key=candidate_rank)
             grassroots = ([{"number": hit["number"], "name": hit["grassrootsLabel"], "row": hit["row"]}]
                           if hit.get("grassrootsLabel") else [])
             return {
-                "scheme": "hb_dip", "status": "matched",
+                "scheme": "hb_dip", "status": "matched", **codes_meta,
                 "message": f"已匹配河北 DIP 2026 核心病种（{hit['diseaseKind'] or '核心病种'}）",
                 "hit": hit, "alternatives": alternatives, "trace": trace,
                 "grassroots": grassroots, "processed": case,
                 "sourceSheetName": sheet_names[hit["section"]],
             }
-        trace.append({"state": "neutral", "title": title, "detail": "未匹配到符合全部条件的规则"})
+        trace.append(_trace_step("neutral", title, "未匹配到符合全部条件的规则"))
 
     # 六、综合病种兜底
     comp_status, comp_row, comp_candidates = _comprehensive_lookup(data["comprehensive"], principal, effective_main)
@@ -448,10 +460,10 @@ def group_case(data: dict, raw_case: dict) -> dict:
             comp_row["dx"], "无有效主操作（保守治疗）",
             "ICD-10 章兜底（CP01–CP22）" if is_cp else "按主诊断归入保守治疗综合组",
         )
-        trace.append({"state": "passed", "title": "六、综合病种",
-                      "detail": f"未命中核心病种，无有效主操作，兜底入组 {hit['key']}（原表编码 {comp_row['code']}；第 {comp_row['row']} 行）"})
+        trace.append(_trace_step("passed", "六、综合病种",
+                                 f"未命中核心病种，无有效主操作，兜底入组 {hit['key']}（原表编码 {comp_row['code']}；第 {comp_row['row']} 行）"))
         return {
-            "scheme": "hb_dip", "status": "matched",
+            "scheme": "hb_dip", "status": "matched", **codes_meta,
             "message": "已匹配河北 DIP 2026 综合病种（保守治疗组）",
             "hit": hit, "alternatives": [], "trace": trace,
             "grassroots": [], "processed": case,
@@ -459,10 +471,10 @@ def group_case(data: dict, raw_case: dict) -> dict:
         }
     if comp_status == "pending":
         labels = " / ".join(c["code"] for c in comp_candidates)
-        trace.append({"state": "info", "title": "六、综合病种（待操作分类）",
-                      "detail": f"未命中核心病种；主诊断对应综合病种候选：{labels}（目录未附 SS/ZDXCZ/ZLXCZ 操作分类字典）"})
+        trace.append(_trace_step("info", "六、综合病种（待操作分类）",
+                                 f"未命中核心病种；主诊断对应综合病种候选：{labels}（目录未附 SS/ZDXCZ/ZLXCZ 操作分类字典）"))
         return {
-            "scheme": "hb_dip", "status": "comprehensive_pending",
+            "scheme": "hb_dip", "status": "comprehensive_pending", **codes_meta,
             "message": f"未命中核心病种；按主诊断对应综合病种候选：{labels}",
             "hit": None, "alternatives": [
                 {"key": f"{c.get('category') or '综合'}-{c['number']}", "name": f"{c['code']} · {c['dxName']} · {c['typeName']}（第 {c['row']} 行）"}
@@ -471,9 +483,9 @@ def group_case(data: dict, raw_case: dict) -> dict:
             "trace": trace, "grassroots": [], "processed": case,
             "sourceSheetName": sheet_names["comprehensive"],
         }
-    trace.append({"state": "neutral", "title": "六、综合病种", "detail": "未匹配到对应综合病种"})
+    trace.append(_trace_step("neutral", "六、综合病种", "未匹配到对应综合病种"))
     return {
-        "scheme": "hb_dip", "status": "unmatched",
+        "scheme": "hb_dip", "status": "unmatched", **codes_meta,
         "message": "未命中河北 DIP 2026 核心或综合病种规则",
         "hit": None, "alternatives": [], "trace": trace, "grassroots": [], "processed": case,
     }

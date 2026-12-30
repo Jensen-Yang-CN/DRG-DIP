@@ -59,7 +59,8 @@ async function addCode(kind, rawCode, suppliedName = '', ccType = '') {
   const code = norm(rawCode || input.value);
   const list = kind === 'dx' ? state.diagnoses : state.operations;
   if (!code) return;
-  if (!/^[A-Z][A-Z0-9.]*$/i.test(code) && !/^[0-9][A-Z0-9.]*$/i.test(code)) {
+  const codePattern = kind === 'dx' ? /^[A-Z0-9][A-Z0-9.+*]*$/i : /^[A-Z0-9][A-Z0-9.]*$/i;
+  if (!codePattern.test(code)) {
     showError('请输入编码；如需按名称查找，请从下拉建议中选取。');
     return;
   }

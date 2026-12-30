@@ -270,6 +270,10 @@ def _first_adrg(mdc_code, ctx):
     return None
 
 
+def _trace_step(state, title, detail):
+    return {"state": state, "title": title, "detail": detail, "description": detail}
+
+
 def diagnose(zyzd, qtzd=(), zyss="", qtss=(), nl=0, xb=1, xsrlt=0, xsrtz=0):
     """Evaluate workbook rows in their priority order, including MDCA pre-grouping."""
     ctx = dict(ZYZD=zyzd, QTZD=list(qtzd), ZYSS=zyss, QTSS=list(qtss),
@@ -281,35 +285,35 @@ def diagnose(zyzd, qtzd=(), zyss="", qtss=(), nl=0, xb=1, xsrlt=0, xsrtz=0):
             candidate = _first_adrg("MDCA", ctx)
             if candidate:
                 mdc, adrg = row, candidate
-                trace.append({"state": "passed", "title": "先期分组 · MDCA",
-                              "detail": f"ADRG {adrg['code']}：{adrg['rule']}（ADRG 表第 {adrg['row']} 行）"})
+                trace.append(_trace_step("passed", "先期分组 · MDCA",
+                                         f"ADRG {adrg['code']}：{adrg['rule']}（ADRG 表第 {adrg['row']} 行）"))
                 break
             continue
         if ev(row["rule"], ctx, "MDC " + row["code"]):
             mdc = row
-            trace.append({"state": "passed", "title": f"MDC · {row['code']} {row['name']}",
-                          "detail": f"{row['rule']}（MDC 表第 {row['row']} 行）"})
+            trace.append(_trace_step("passed", f"MDC · {row['code']} {row['name']}",
+                                     f"{row['rule']}（MDC 表第 {row['row']} 行）"))
             break
     if not mdc:
-        trace.append({"state": "blocked", "title": "MDC 未命中",
-                      "detail": "病例未满足配置工作簿中的 MDC 规则。"})
+        trace.append(_trace_step("blocked", "MDC 未命中",
+                                 "病例未满足配置工作簿中的 MDC 规则。"))
         return {"mdc": None, "adrg": None, "drg": None, "trace": trace}
     if not adrg:
         adrg = _first_adrg(mdc["code"], ctx)
         if adrg:
-            trace.append({"state": "passed", "title": f"ADRG · {adrg['code']} {adrg['name']}",
-                          "detail": f"{adrg['rule']}（ADRG 表第 {adrg['row']} 行）"})
+            trace.append(_trace_step("passed", f"ADRG · {adrg['code']} {adrg['name']}",
+                                     f"{adrg['rule']}（ADRG 表第 {adrg['row']} 行）"))
     if not adrg:
-        trace.append({"state": "blocked", "title": "ADRG 未命中",
-                      "detail": f"已进入 {mdc['code']}，但该 MDC 下无满足条件的 ADRG。"})
+        trace.append(_trace_step("blocked", "ADRG 未命中",
+                                 f"已进入 {mdc['code']}，但该 MDC 下无满足条件的 ADRG。"))
         return {"mdc": mdc, "adrg": None, "drg": None, "trace": trace}
     for row in DRG_BY_ADRG[adrg["code"]]:
         if not row["rule"] or ev(row["rule"], ctx, "DRG " + row["code"]):
-            trace.append({"state": "passed", "title": f"DRG · {row['code']} {row['name']}",
-                          "detail": f"{row['rule'] or '本 ADRG 的默认末档'}（DRG 表第 {row['row']} 行）"})
+            trace.append(_trace_step("passed", f"DRG · {row['code']} {row['name']}",
+                                     f"{row['rule'] or '本 ADRG 的默认末档'}（DRG 表第 {row['row']} 行）"))
             return {"mdc": mdc, "adrg": adrg, "drg": row, "trace": trace}
-    trace.append({"state": "blocked", "title": "DRG 未命中",
-                  "detail": f"已进入 {adrg['code']}，但无满足条件的 DRG。"})
+    trace.append(_trace_step("blocked", "DRG 未命中",
+                             f"已进入 {adrg['code']}，但无满足条件的 DRG。"))
     return {"mdc": mdc, "adrg": adrg, "drg": None, "trace": trace}
 
 
@@ -332,8 +336,10 @@ def group_case(payload):
     if not isinstance(operations, list):
         raise ValueError("手术操作必须是编码列表")
     diagnoses, operations = [norm(x) for x in diagnoses], [norm(x) for x in operations]
-    if any(not re.fullmatch(r"[A-Z0-9.]+", x) for x in diagnoses + operations):
-        raise ValueError("诊断或操作编码格式不正确")
+    if any(not re.fullmatch(r"[A-Z0-9][A-Z0-9.+*]*", x) for x in diagnoses):
+        raise ValueError("诊断编码格式不正确")
+    if any(not re.fullmatch(r"[A-Z0-9][A-Z0-9.]*", x) for x in operations):
+        raise ValueError("手术操作编码格式不正确")
     sex = {"男": 1, "女": 2}.get(payload.get("sex"))
     if sex is None:
         raise ValueError("请选择性别")
@@ -341,10 +347,19 @@ def group_case(payload):
     if age > 130:
         raise ValueError("年龄不能超过 130 岁")
     age_days = _integer(payload.get("ageDays"), "天龄", required=age == 0)
-    weight = _integer(payload.get("admissionWeight", payload.get("birthWeight")), "入院体重")
+    raw_weight = payload.get("admissionWeight")
+    if raw_weight in (None, ""):
+        raw_weight = payload.get("birthWeight")
+    weight = _integer(raw_weight, "入院体重")
     _integer(payload.get("lengthOfStay"), "住院天数")
     if age == 0 and weight == 0:
         raise ValueError("新生儿病例请填写入院体重（g）")
+    codes_meta = {
+        "primaryDiagnosis": diagnoses[0] or None,
+        "otherDiagnoses": diagnoses[1:] or None,
+        "primaryProcedure": operations[0] if operations else None,
+        "relatedProcedures": operations[1:] or None,
+    }
     result = diagnose(diagnoses[0], diagnoses[1:], operations[0] if operations else "",
                       operations[1:], age, sex, age_days, weight)
     secondary_trace = []
@@ -353,22 +368,22 @@ def group_case(payload):
         if severity:
             exclusion = CC_EXCL.get(secondary)
             excluded = diagnoses[0] in EXCL.get(exclusion, ())
-            secondary_trace.append({
-                "state": "info", "title": f"其他诊断 · {secondary}",
-                "detail": f"{severity}，排除表 {exclusion or '无'}；"
-                          + ("主诊断在排除集合中，本条不触发 CC/MCC。" if excluded
-                             else "主诊断不在排除集合中，可参与相应 DRG 条件。"),
-            })
+            secondary_trace.append(_trace_step(
+                "info", f"其他诊断 · {secondary}",
+                f"{severity}，排除表 {exclusion or '无'}；"
+                + ("主诊断在排除集合中，本条不触发 CC/MCC。" if excluded
+                   else "主诊断不在排除集合中，可参与相应 DRG 条件。"),
+            ))
     result["trace"] = secondary_trace + result["trace"]
     drg = result["drg"]
     if not drg:
-        return {"scheme": "drg", "status": "unmatched", "hit": None,
+        return {"scheme": "drg", "status": "unmatched", **codes_meta, "hit": None,
                 "message": "未能按配置工作簿得到完整的 MDC → ADRG → DRG 分组。",
                 "path": {key: result[key] for key in ("mdc", "adrg", "drg")},
                 "trace": result["trace"]}
     reference = DATA["reference"].get(drg["code"], {})
     return {
-        "scheme": "drg", "status": "matched",
+        "scheme": "drg", "status": "matched", **codes_meta,
         "hit": {"code": drg["code"], "name": drg["name"],
                 "weight": reference.get("weight"), "fee": reference.get("fee"),
                 "label": reference.get("label")},

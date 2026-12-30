@@ -356,6 +356,11 @@ def _optional_number(value):
 
 
 # ── 一次点击‘执行分组’的总流程 ────────────────────────────────────────
+# 统一构造轨迹步骤：同时保留 detail（兼容现有前端/网关）与 description。
+def _trace_step(state, title, detail):
+    return {"state": state, "title": title, "detail": detail, "description": detail}
+
+
 # 输入 → 主诊断排除 → 主操作资格/保守治疗处理 → XQ/FZ/BX/JC → 基层标识。
 def group_case(data, raw_case):
     sheets = data["sheets"]
@@ -365,20 +370,28 @@ def group_case(data, raw_case):
     principal = norm(raw_dx[0]) if raw_dx else ""
     other = [norm(dx) for dx in raw_dx[1:] if norm(dx)]
     main = norm(raw_op[0]) if raw_op else ""
+    related = [norm(op) for op in raw_op[1:] if norm(op)]
     operations = [norm(op) for op in raw_op if norm(op)]
     diagnoses = [principal, *other] if principal else other
+    codes_meta = {
+        "primaryDiagnosis": principal or None,
+        "otherDiagnoses": other or None,
+        "primaryProcedure": main or None,
+        "relatedProcedures": related or None,
+    }
     trace = []
-    empty = {"hit": None, "alternatives": [], "trace": trace}
+    empty = {**codes_meta, "hit": None, "alternatives": [], "trace": trace}
     if not principal:
+        trace.append(_trace_step("blocked", "输入检查", "请先录入主诊断编码。"))
         return {**empty, "status": "invalid", "message": "请先录入主诊断编码。"}
 
     # ‘五、不纳入分组的主要诊断’按完整编码相等检查；命中即停止。
     excluded_dx = next((row for row in sheets["excluded_dx"]["rows"] if norm(rv(row, 0)) == principal), None)
     if excluded_dx:
-        trace.append({"state": "blocked", "title": "主诊断排除检查",
-                      "detail": f"{principal} 命中排除表第 {excluded_dx['row']} 行：{excluded_dx['v'][1]}"})
+        trace.append(_trace_step("blocked", "主诊断排除检查",
+                                 f"{principal} 命中排除表第 {excluded_dx['row']} 行：{excluded_dx['v'][1]}"))
         return {**empty, "status": "excluded", "message": "主诊断属于不纳入分组的编码", "excluded": excluded_dx}
-    trace.append({"state": "passed", "title": "主诊断排除检查", "detail": f"{principal} 未命中排除表"})
+    trace.append(_trace_step("passed", "主诊断排除检查", f"{principal} 未命中排除表"))
 
     # ‘五、不纳入分组的主要手术操作’也是完整编码相等；
     # 它不调用 main_operation_matches，命中后要进一步读该行说明。
@@ -389,29 +402,29 @@ def group_case(data, raw_case):
         # 保守治疗：清空‘有效主操作’，但不立即返回，后面仍逐层试规则。
         if note == "按保守治疗入组":
             effective_main = ""
-            trace.append({"state": "info", "title": "主操作处理",
-                          "detail": f"{main}：{note}（排除表第 {excluded_op['row']} 行）。忽略其作为主操作的分组作用，继续依次尝试先期分组、诊断辅助细分、并项规则和基础规则；不保证最终命中基础规则。"})
+            trace.append(_trace_step("info", "主操作处理",
+                                     f"{main}：{note}（排除表第 {excluded_op['row']} 行）。忽略其作为主操作的分组作用，继续依次尝试先期分组、诊断辅助细分、并项规则和基础规则；不保证最终命中基础规则。"))
         # 不能作为主操作：立即返回，提示调整输入。
         elif note == "不可作为主要手术操作":
-            trace.append({"state": "blocked", "title": "主操作处理",
-                          "detail": f"{main}：{note}（排除表第 {excluded_op['row']} 行）"})
+            trace.append(_trace_step("blocked", "主操作处理",
+                                     f"{main}：{note}（排除表第 {excluded_op['row']} 行）"))
             return {**empty, "status": "invalid_operation", "message": f"{main} 不可作为主要手术操作"}
         else:
             # 有诊断例外的说明：提取允许的主诊断范围，无法理解时交人工核对。
             conditional = re.fullmatch(r"(.+)作为主要诊断，可作为主要手术操作", str(note), flags=re.S)
             if not conditional:
-                trace.append({"state": "blocked", "title": "主操作处理",
-                              "detail": f"{main} 的排除表说明为「{note}」；暂无法自动判定。"})
+                trace.append(_trace_step("blocked", "主操作处理",
+                                         f"{main} 的排除表说明为「{note}」；暂无法自动判定。"))
                 return {**empty, "status": "invalid_operation", "message": f"{main} 的主操作资格需人工核对"}
             # 诊断符合例外时没有 return，代码自然往下执行；不符合才停止。
             allowed = diagnosis_matches(principal, conditional[1])
-            trace.append({"state": "passed" if allowed else "blocked", "title": "主操作条件检查",
-                          "detail": f"{main}：主诊断 {principal}{'满足' if allowed else '不满足'}例外范围 {norm(conditional[1])}（排除表第 {excluded_op['row']} 行）"})
+            trace.append(_trace_step("passed" if allowed else "blocked", "主操作条件检查",
+                                     f"{main}：主诊断 {principal}{'满足' if allowed else '不满足'}例外范围 {norm(conditional[1])}（排除表第 {excluded_op['row']} 行）"))
             if not allowed:
                 return {**empty, "status": "invalid_operation", "message": f"{main} 在当前主诊断下不可作为主要手术操作"}
     else:
-        trace.append({"state": "passed", "title": "主操作处理",
-                      "detail": f"{main} 未命中排除表" if main else "未填写手术操作，按保守治疗路径查找"})
+        trace.append(_trace_step("passed", "主操作处理",
+                                 f"{main} 未命中排除表" if main else "未填写手术操作，按保守治疗路径查找"))
 
     # 保留原始主操作与有效主操作：保守治疗时两者不同，排除的主操作不再参与后续匹配。
     case = {
@@ -437,17 +450,17 @@ def group_case(data, raw_case):
         if candidates:
             # 先排序选中一条，同时保留同层其余候选供界面展示。
             hit = best(candidates)
-            trace.append({"state": "passed", "title": title,
-                          "detail": f"命中 {len(candidates)} 条候选规则，按满足条件数选用 {hit['key']}（{hit['conditionCount']} 项条件；{sheets[hit['section']]['name']}，第 {hit['row']} 行）"})
+            trace.append(_trace_step("passed", title,
+                                     f"命中 {len(candidates)} 条候选规则，按满足条件数选用 {hit['key']}（{hit['conditionCount']} 项条件；{sheets[hit['section']]['name']}，第 {hit['row']} 行）"))
             alternatives = sorted((item for item in candidates if item is not hit),
                                   key=candidate_rank)
-            return {"status": "matched", "message": "已匹配国家 3.0 核心病种规则",
+            return {**codes_meta, "status": "matched", "message": "已匹配国家 3.0 核心病种规则",
                     "hit": hit, "alternatives": alternatives, "trace": trace,
                     "grassroots": grassroots_matches(sheets["grassroots"]["rows"], case, hit),
                     "processed": case, "sourceSheetName": sheets[hit["section"]]["name"]}
-        trace.append({"state": "neutral", "title": title, "detail": "未匹配到符合全部条件的规则"})
+        trace.append(_trace_step("neutral", title, "未匹配到符合全部条件的规则"))
     # 四层均无完整匹配时只报告未命中，不推造未提供的综合病种。
-    return {"status": "unmatched", "message": "未命中本表公布的核心病种规则",
+    return {**codes_meta, "status": "unmatched", "message": "未命中本表公布的核心病种规则",
             "hit": None, "alternatives": [], "trace": trace, "grassroots": [], "processed": case}
 
 
